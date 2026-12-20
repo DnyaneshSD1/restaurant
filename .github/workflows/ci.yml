@@ -1,6 +1,6 @@
 name: CI
 on:
-  push: { branches: [main] }
+  push: { branches: [master] }
   pull_request:
 permissions: { contents: read }
 env: { OWNER_PASSWORD: owner, APP_PASSWORD: app, RELAY_PASSWORD: relay, ADMIN_PASSWORD: admin } # throwaway test servers only
