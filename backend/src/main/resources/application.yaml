@@ -1,0 +1,29 @@
+spring:
+  application:
+    name: platform-api
+  threads:
+    virtual:
+      enabled: true
+  datasource:              # web requests: row-level security applies to this user
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/platform}
+    username: app_user
+    password: ${APP_PASSWORD}
+    hikari:
+      maximum-pool-size: ${DB_POOL:20}
+      connection-timeout: 3000
+  flyway:                  # migrations: the only place the owner is used
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/platform}
+    user: platform_owner
+    password: ${OWNER_PASSWORD}
+server:
+  shutdown: graceful
+  forward-headers-strategy: framework
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true

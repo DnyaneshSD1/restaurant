@@ -1,0 +1,11 @@
+.env
+node_modules/
+target/
+build/
+.react-router/
+.dart_tool/
+.idea/
+.vscode/
+*.iml
+.DS_Store
+dist/
