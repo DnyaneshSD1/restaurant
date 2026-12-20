@@ -15,18 +15,18 @@ public record ApiResponse<T>(
     public record FieldError(String field, String message) {}
 
     public static <T> ApiResponse<T> ok(String message, T data) {
-        return new ApiResponse<>(true, message, data, null, null, null, null, Instant.now(), correlationId());
+        return new ApiResponse<>(true, message, data, null, null, null, null, Instant.now(), currentCorrelationId());
     }
 
     public static <T> ApiResponse<List<T>> page(String message, List<T> data, String nextCursor) {
-        return new ApiResponse<>(true, message, data, nextCursor, null, null, null, Instant.now(), correlationId());
+        return new ApiResponse<>(true, message, data, nextCursor, null, null, null, Instant.now(), currentCorrelationId());
     }
 
     public static ApiResponse<Void> problem(ErrorCode code, String message, List<FieldError> fields, String requiredPlan) {
-        return new ApiResponse<>(false, message, null, null, code.name(), fields, requiredPlan, Instant.now(), correlationId());
+        return new ApiResponse<>(false, message, null, null, code.name(), fields, requiredPlan, Instant.now(), currentCorrelationId());
     }
 
-    private static String correlationId() {
+    private static String currentCorrelationId() {
         return MDC.get(CorrelationIdFilter.KEY);
     }
 }

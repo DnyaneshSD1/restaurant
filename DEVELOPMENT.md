@@ -1,6 +1,6 @@
 # Development
 
-You need Docker, Java 21, Maven 3.9, Node 22 and, for the apps, Flutter (stable). The document generator also needs Python 3 with PyYAML, and `psql`.
+You need Docker, Java 21, Maven 3.9, Node 22 and, for the apps, Flutter 3.50. The document generator also needs Python 3 with PyYAML, and `psql`.
 
 ## Run it
 
@@ -38,7 +38,7 @@ Flutter creates its own platform folders once: `cd mobile && flutter create --pl
 
 | What | Command |
 |---|---|
-| Database rules | `db/migrate-local.sh` against an empty server prepared by `infra/postgres/init-roles.sh`. CI shows the exact steps |
+| Database rules | `sh db/migrate-local.sh` against an empty server prepared by `sh infra/postgres/init-roles.sh`. CI shows the exact steps |
 | Backend | `cd backend && mvn verify` (Docker must be running) |
 | Web | `cd web && npm run typecheck && npm test && npm run build` |
 | Contract | `npx @redocly/cli@2 lint api/openapi.yaml` |

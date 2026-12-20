@@ -12,13 +12,13 @@ Updated 20 December 2026. A feature is complete only when its backend, frontend,
 | Design tokens, kitchen ticket, table tile | Done. Both themes pass contrast checks |
 | Website skeleton with server rendering | Done. Type-checked, tested, built and served |
 | Docker Compose | Configuration validated. **Containers not started yet** |
-| Backend skeleton | Written. **Not compiled yet**: the build workspace could not reach Maven Central |
-| Flutter skeleton | Written. **Not compiled yet**: Flutter was not available |
-| CI pipeline | Written. **Not run yet** |
+| Backend skeleton | First CI run failed on one naming error, now fixed. **Waiting for the next run**, which also runs its tests for the first time |
+| Flutter skeleton | First CI run failed on a deprecated import, now moved to `material_ui`. **Waiting for the next run** |
+| CI pipeline | First run: web passed; database, backend and mobile failed. Fixes written, waiting for the next run |
 
 ## Do first
 
-1. Push to a repository and let CI run. It compiles the backend and the apps for the first time. Phase 1 closes when all four jobs pass.
+1. Push the fixes and let CI run again. Phase 1 closes when all four jobs pass.
 2. Ask a chartered accountant about discovery and GST (decision 1).
 3. Apply for Zomato and Swiggy partner access, and register SMS sender IDs and templates. Both take time we do not control.
 

@@ -1,9 +1,12 @@
 #!/bin/sh
 # Runs once, as the PostgreSQL superuser, before Flyway.
+# The postgres image sources this file when its executable bit is missing, so the
+# work happens in a subshell that cannot change the image's own shell settings.
 #   platform_owner  owns the tables and runs migrations
 #   app_user        web requests; row-level security applies
 #   app_relay       publishes the outbox to Kafka; sees the outbox only
 #   app_admin       Super Admin API; reads every tenant, always audited
+(
 set -eu
 : "${OWNER_PASSWORD:?}" "${APP_PASSWORD:?}" "${RELAY_PASSWORD:?}" "${ADMIN_PASSWORD:?}"
 psql -v ON_ERROR_STOP=1 -U "${POSTGRES_USER:-postgres}" -d postgres \
@@ -16,3 +19,4 @@ CREATE DATABASE platform OWNER platform_owner;
 REVOKE ALL ON DATABASE platform FROM PUBLIC;
 GRANT CONNECT ON DATABASE platform TO app_user, app_relay, app_admin;
 SQL
+)
