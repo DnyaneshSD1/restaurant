@@ -1,6 +1,6 @@
 name: CI
 on:
-  push: { branches: [main] }
+  push: { branches: [master] }
   pull_request:
 permissions: { contents: read }
 env: { OWNER_PASSWORD: ci-owner, APP_PASSWORD: ci-app, RELAY_PASSWORD: ci-relay, ADMIN_PASSWORD: ci-admin }
