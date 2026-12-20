@@ -1,0 +1,11 @@
+logging:
+  structured:
+    format:
+      console: ecs
+  level:
+    root: INFO
+spring:
+  mail:
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.required: true

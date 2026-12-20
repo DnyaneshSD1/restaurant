@@ -1,0 +1,6 @@
+logging:
+  level:
+    com.platform: DEBUG
+platform:
+  security:
+    secure-cookies: false   # local HTTP only

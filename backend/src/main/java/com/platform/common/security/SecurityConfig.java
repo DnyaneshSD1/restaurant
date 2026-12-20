@@ -2,37 +2,73 @@ package com.platform.common.security;
 
 import com.platform.common.web.ApiResponse;
 import com.platform.common.web.ErrorCode;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.time.Clock;
+import java.util.Set;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.MediaType;
-import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import tools.jackson.databind.ObjectMapper;
 
-/** Everything is closed unless listed here. Sign-in (Phase 2) adds the token filter and its public paths. */
+/** Everything is closed unless listed here. Permissions are checked on each controller method. */
 @Configuration
 @EnableMethodSecurity
+@EnableConfigurationProperties(SecurityProperties.class)
 class SecurityConfig {
+    private static final String API = "/api/v1";
+    /** These prove who is calling by their own means: a code, a password, a link or the refresh token. */
+    private static final Set<String> PUBLIC = Set.of("/auth/codes", "/auth/codes/verify", "/auth/email", "/auth/staff", "/auth/mfa",
+            "/auth/refresh", "/auth/sign-out", "/auth/password-reset", "/auth/password-reset/confirm", "/invitations/accept");
+
+    static boolean isPublic(HttpServletRequest request) {
+        String path = request.getRequestURI();
+        return path.startsWith(API) && PUBLIC.contains(path.substring(API.length()));
+    }
 
     @Bean
-    SecurityFilterChain api(HttpSecurity http, ObjectMapper json) throws Exception {
+    SecurityFilterChain api(HttpSecurity http, ObjectMapper json, AccessTokens tokens, RevokedSessions revoked, SecurityProperties properties)
+            throws Exception {
         return http
                 .authorizeHttpRequests(a -> a
                         .requestMatchers("/actuator/health/**").permitAll()
-                        .anyRequest().authenticated())
+                        .requestMatchers(SecurityConfig::isPublic).permitAll()
+                        .requestMatchers(API + "/auth/experience").authenticated()
+                        .requestMatchers(API + "/me/mfa", API + "/me/mfa/confirm").hasAnyAuthority("ACCESS_USER", "ACCESS_MFA_SETUP")
+                        .requestMatchers(API + "/admin/**").hasAuthority("ACCESS_PLATFORM")
+                        .anyRequest().hasAuthority("ACCESS_USER"))
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .csrf(Customizer.withDefaults())
+                .csrf(c -> c.disable()) // replaced by CookieCsrfFilter, which needs no server session
+                .oauth2ResourceServer(o -> o
+                        .bearerTokenResolver(new TokenResolver(properties))
+                        .authenticationEntryPoint((req, res, ex) -> write(res, json, ErrorCode.UNAUTHENTICATED, "Please sign in."))
+                        .jwt(j -> j.decoder(tokens.decoder()).jwtAuthenticationConverter(jwt -> {
+                            Actor actor = AccessTokens.read(jwt);
+                            if (revoked.contains(actor.sessionId())) {
+                                throw new InvalidBearerTokenException("Session ended");
+                            }
+                            return new ActorAuthentication(actor);
+                        })))
+                .addFilterBefore(new CookieCsrfFilter(properties), AuthorizationFilter.class)
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint((req, res, ex) -> write(res, json, ErrorCode.UNAUTHENTICATED, "Please sign in."))
                         .accessDeniedHandler((req, res, ex) -> write(res, json, ErrorCode.FORBIDDEN, "You do not have permission to do this.")))
                 .build();
+    }
+
+    @Bean
+    Clock clock() {
+        return Clock.systemUTC();
     }
 
     /** Stops Spring Boot from creating a default user with a logged password. */

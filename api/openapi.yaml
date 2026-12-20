@@ -2,17 +2,16 @@
 openapi: 3.1.0
 info:
   title: Restaurant platform API
-  version: 1.0.0-phase1
+  version: 1.0.0-phase2
   license:
     name: Proprietary
     identifier: LicenseRef-Proprietary
-  description: 'The agreed contract for all ten phases. `x-phase` says when an operation is built; none is implemented
-    yet.
-
-
-    The active restaurant always comes from the access token, never from a path, header or body. `x-access` is a
-    permission code from the `permission` table, or who may call it: public, signed (verified signature), user (anyone
-    signed in), customer, member, platform. `x-feature` is a code from the `feature` table.'
+  description: "The agreed contract for all ten phases. `x-phase` says when an operation is built; Phase 2 is the\
+    \ current phase.\n\nThe active restaurant always comes from the access token, never from a path, header or body.\
+    \ `x-access` is a permission code from the `permission` table, or who may call it: public, signed (verified\
+    \ signature), user (anyone signed in), customer, member, platform. `x-feature` is a code from the `feature`\
+    \ table. \n\nBrowsers get HttpOnly cookies and must send `X-CSRF-Token` with every change. Apps send `X-Client:\
+    \ app`, receive tokens in the body and use the Authorization header."
 servers:
 - url: http://localhost:8080/api/v1
   description: Local
@@ -100,6 +99,8 @@ paths:
                     type: string
         '400':
           $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
         '409':
           $ref: '#/components/responses/E409'
         '422':
@@ -148,6 +149,8 @@ paths:
                     type: string
         '400':
           $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
         '409':
           $ref: '#/components/responses/E409'
         '422':
@@ -196,6 +199,8 @@ paths:
                     type: string
         '400':
           $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
         '409':
           $ref: '#/components/responses/E409'
         '422':
@@ -244,6 +249,8 @@ paths:
                     type: string
         '400':
           $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
         '409':
           $ref: '#/components/responses/E409'
         '422':
@@ -292,6 +299,8 @@ paths:
                     type: string
         '400':
           $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
         '409':
           $ref: '#/components/responses/E409'
         '422':
@@ -394,6 +403,8 @@ paths:
                     type: string
         '400':
           $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
         '409':
           $ref: '#/components/responses/E409'
         '422':
@@ -454,6 +465,8 @@ paths:
                 $ref: '#/components/schemas/Empty'
         '400':
           $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
         '409':
           $ref: '#/components/responses/E409'
         '422':
@@ -484,6 +497,8 @@ paths:
                 $ref: '#/components/schemas/Empty'
         '400':
           $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
         '409':
           $ref: '#/components/responses/E409'
         '422':
@@ -532,6 +547,8 @@ paths:
                     type: string
         '400':
           $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
         '409':
           $ref: '#/components/responses/E409'
         '422':
@@ -877,11 +894,11 @@ paths:
         '422':
           $ref: '#/components/responses/E422'
   /me/data-export:
-    post:
+    get:
       operationId: exportMyData
       tags:
       - My account
-      summary: Request a copy of my data
+      summary: A copy of everything held about me
       x-phase: 2
       x-access: user
       security:
@@ -889,21 +906,35 @@ paths:
       - cookie: []
       responses:
         '200':
-          description: Done
+          description: Success
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Empty'
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/MyData'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
         '400':
           $ref: '#/components/responses/E400'
         '401':
           $ref: '#/components/responses/E401'
         '403':
           $ref: '#/components/responses/E403'
-        '409':
-          $ref: '#/components/responses/E409'
-        '422':
-          $ref: '#/components/responses/E422'
   /me/addresses:
     get:
       operationId: listAddresses
@@ -8147,6 +8178,241 @@ paths:
           $ref: '#/components/responses/E409'
         '422':
           $ref: '#/components/responses/E422'
+  /me/mfa:
+    post:
+      operationId: startMfa
+      tags:
+      - My account
+      summary: Start two-step sign-in. Nothing changes until it is confirmed
+      x-phase: 2
+      x-access: user
+      security:
+      - bearer: []
+      - cookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/MfaSetup'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '409':
+          $ref: '#/components/responses/E409'
+        '422':
+          $ref: '#/components/responses/E422'
+    delete:
+      operationId: stopMfa
+      tags:
+      - My account
+      summary: Turn off two-step sign-in. Not allowed for Super Admin
+      x-phase: 2
+      x-access: user
+      security:
+      - bearer: []
+      - cookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Empty'
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '409':
+          $ref: '#/components/responses/E409'
+        '422':
+          $ref: '#/components/responses/E422'
+      parameters:
+      - name: X-Mfa-Code
+        in: header
+        required: true
+        schema:
+          type: string
+  /me/mfa/confirm:
+    post:
+      operationId: confirmMfa
+      tags:
+      - My account
+      summary: Confirm with a code and receive recovery codes
+      x-phase: 2
+      x-access: user
+      security:
+      - bearer: []
+      - cookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MfaCode'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/RecoveryCodes'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '409':
+          $ref: '#/components/responses/E409'
+        '422':
+          $ref: '#/components/responses/E422'
+  /admin/registrations:
+    get:
+      operationId: adminListRegistrations
+      tags:
+      - Super Admin
+      summary: Registrations, oldest first
+      x-phase: 2
+      x-access: platform
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/Limit'
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum:
+          - SUBMITTED
+          - APPROVED
+          - REJECTED
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OnboardingCase'
+                  nextCursor:
+                    type:
+                    - string
+                    - 'null'
+                    description: Absent or null on the last page.
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+  /admin/settings:
+    get:
+      operationId: adminListSettings
+      tags:
+      - Super Admin
+      summary: Platform settings
+      x-phase: 2
+      x-access: platform
+      security:
+      - bearer: []
+      - cookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Setting'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
 components:
   securitySchemes:
     bearer:
@@ -8255,6 +8521,7 @@ components:
           format: uuid
         reason:
           type: string
+          minLength: 10
     AccessGranted:
       type: object
       required:
@@ -8400,6 +8667,10 @@ components:
         after:
           type: object
           additionalProperties: true
+        id:
+          type: string
+        restaurantName:
+          type: string
     Bill:
       type: object
       required:
@@ -8971,6 +9242,7 @@ components:
           enum:
           - CUSTOMER
           - STAFF
+          - PLATFORM
         tenantId:
           type: string
           format: uuid
@@ -8987,6 +9259,7 @@ components:
           - TILL
           - DELIVERY
           - CUSTOMER
+          - PLATFORM
     ExperienceChoice:
       type: object
       required:
@@ -8997,6 +9270,7 @@ components:
           enum:
           - CUSTOMER
           - STAFF
+          - PLATFORM
         tenantId:
           type: string
           format: uuid
@@ -9305,6 +9579,7 @@ components:
       - experience
       - permissions
       - branchIds
+      - mfaEnabled
       properties:
         id:
           type: string
@@ -9332,6 +9607,10 @@ components:
           items:
             type: string
             format: uuid
+        mfaEnabled:
+          type: boolean
+        csrfToken:
+          type: string
     MeUpdate:
       type: object
       properties:
@@ -9535,6 +9814,7 @@ components:
           format: uuid
         code:
           type: string
+          description: Six digits from the authenticator, or a recovery code.
     Movement:
       type: object
       required:
@@ -9633,6 +9913,7 @@ components:
       - tenantId
       - slug
       - status
+      - restaurantName
       properties:
         id:
           type: string
@@ -9650,6 +9931,24 @@ components:
           - REJECTED
         reason:
           type: string
+        restaurantName:
+          type: string
+        ownerName:
+          type: string
+        ownerEmail:
+          type: string
+        city:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        plan:
+          type: string
+          enum:
+          - BASIC
+          - PRO
+          - ELITE
+          - ELITE_PLUS
     OpeningHours:
       type: object
       required:
@@ -10680,8 +10979,9 @@ components:
         key:
           type: string
         value:
-          type: object
-          additionalProperties: true
+          description: A number, text or true/false.
+        description:
+          type: string
     Settlement:
       type: object
       required:
@@ -10767,6 +11067,7 @@ components:
           enum:
           - SIGNED_IN
           - MFA
+          - MFA_SETUP
           - CHOOSE_EXPERIENCE
         mfaChallengeId:
           type: string
@@ -10781,6 +11082,11 @@ components:
           type: string
         expiresInSeconds:
           type: integer
+        experience:
+          $ref: '#/components/schemas/Experience'
+        csrfToken:
+          type: string
+          description: Browsers send this back in X-CSRF-Token.
     StaffSales:
       type: object
       required:
@@ -11216,3 +11522,34 @@ components:
           type: string
         price:
           $ref: '#/components/schemas/Paise'
+    MfaSetup:
+      type: object
+      required:
+      - secret
+      - otpauthUri
+      properties:
+        secret:
+          type: string
+        otpauthUri:
+          type: string
+    MfaCode:
+      type: object
+      required:
+      - code
+      properties:
+        code:
+          type: string
+          pattern: ^[0-9]{6}$
+    RecoveryCodes:
+      type: object
+      description: Shown once.
+      required:
+      - codes
+      properties:
+        codes:
+          type: array
+          items:
+            type: string
+    MyData:
+      type: object
+      additionalProperties: true

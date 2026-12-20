@@ -3,56 +3,25 @@ package com.platform;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.platform.common.tenancy.TenantContext;
-import com.platform.common.tenancy.TenantTransactions;
+import com.platform.common.database.TenantContext;
+import com.platform.common.database.TenantTransactions;
+import com.platform.support.IntegrationTest;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.web.servlet.MockMvc;
-import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.utility.MountableFile;
 
-/** Starts the real application against a real PostgreSQL, migrated by Flyway. Needs Docker. */
-@SpringBootTest
-@AutoConfigureMockMvc
-class ApplicationTest {
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:16-alpine")
-            .withUsername("postgres")
-            .withEnv("OWNER_PASSWORD", "owner").withEnv("APP_PASSWORD", "app")
-            .withEnv("RELAY_PASSWORD", "relay").withEnv("ADMIN_PASSWORD", "admin")
-            .withCopyFileToContainer(MountableFile.forHostPath("../infra/postgres/init-roles.sh", 0755),
-                    "/docker-entrypoint-initdb.d/10-roles.sh");
-
-    static {
-        postgres.start();
-    }
-
-    @DynamicPropertySource
-    static void database(DynamicPropertyRegistry r) {
-        r.add("DB_URL", () -> "jdbc:postgresql://" + postgres.getHost() + ":" + postgres.getMappedPort(5432) + "/platform");
-        r.add("APP_PASSWORD", () -> "app");
-        r.add("OWNER_PASSWORD", () -> "owner");
-    }
-
-    @Autowired MockMvc mvc;
+class ApplicationTest extends IntegrationTest {
     @Autowired TenantTransactions tenants;
     @Autowired JdbcTemplate jdbc;
 
     @Test
-    void unknownCallersGetTheStandardProblemShape() throws Exception {
-        mvc.perform(get("/api/v1/orders"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.success").value(false))
-                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"))
-                .andExpect(jsonPath("$.correlationId").isNotEmpty());
+    void unknownCallersGetTheStandardProblemShape() {
+        assertThat(browser().get("/orders").refused(401, "UNAUTHENTICATED").text("$.correlationId")).isNotBlank();
     }
 
     @Test
@@ -61,10 +30,19 @@ class ApplicationTest {
     }
 
     @Test
+    void mistakesInARequestAreTheCallersFaultNotOurs() {
+        var caller = signedIn(newPerson());
+        caller.get("/nothing-here").refused(404, "NOT_FOUND");
+        caller.get("/registrations/not-an-id").refused(404, "NOT_FOUND");
+        caller.send(HttpMethod.PUT, "/me", Map.of(), r -> {}).refused(405, "METHOD_NOT_ALLOWED");
+        caller.send(HttpMethod.PATCH, "/me", null, r -> r.contentType("application/json").content("{broken")).refused(400, "BAD_REQUEST");
+        caller.send(HttpMethod.DELETE, "/me/mfa", null, r -> {}).refused(400, "BAD_REQUEST");
+    }
+
+    @Test
     void theTenantIsSetInsideAndGoneAfterwards() {
         UUID tenant = UUID.randomUUID();
-        String inside = tenants.in(new TenantContext(tenant, null),
-                () -> jdbc.queryForObject("SELECT current_tenant()::text", String.class));
+        String inside = tenants.in(new TenantContext(tenant, null), () -> jdbc.queryForObject("SELECT current_tenant()::text", String.class));
         assertThat(inside).isEqualTo(tenant.toString());
         assertThat(jdbc.queryForObject("SELECT current_tenant()::text", String.class)).isNull();
     }
@@ -72,7 +50,6 @@ class ApplicationTest {
     @Test
     void tenantTransactionsCannotBeNested() {
         TenantContext context = new TenantContext(UUID.randomUUID(), null);
-        assertThatThrownBy(() -> tenants.in(context, () -> tenants.in(context, () -> null)))
-                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> tenants.in(context, () -> tenants.in(context, () -> null))).isInstanceOf(IllegalStateException.class);
     }
 }

@@ -22,6 +22,10 @@ export default function Home() {
     <main className="mx-auto max-w-3xl px-5 py-20">
       <h1 className="text-4xl font-bold leading-tight sm:text-5xl">{title}</h1>
       <p className="mt-5 max-w-prose text-lg text-ink-soft">{description}</p>
+      <div className="mt-8 flex flex-wrap gap-3">
+        <a href="/register" className="flex min-h-12 items-center rounded-control bg-accent px-5 font-semibold text-on-accent">Register your restaurant</a>
+        <a href="/login" className="flex min-h-12 items-center rounded-control border border-line bg-surface px-5 font-semibold">Sign in</a>
+      </div>
       <div className="mt-10"><ThemeSelect initial={root?.theme ?? 'SYSTEM'} /></div>
     </main>
   );

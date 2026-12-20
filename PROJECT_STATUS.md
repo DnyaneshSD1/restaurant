@@ -1,37 +1,56 @@
 # Project status
 
-Updated 20 December 2026. A feature is complete only when its backend, frontend, validation, authorization and tests exist. By that rule no product feature is complete yet.
+Updated 20 December 2026. A feature is complete only when its backend, frontend, validation, authorization and tests exist.
 
-## Phase 1: architecture and foundation
-
-| Item | State |
+| Phase | State |
 |---|---|
-| Architecture, decisions, events and sign-in documents | Done |
-| Database: 10 migrations, row-level security, reference data | Done. Tested on PostgreSQL 16 |
-| API contract for all phases | Done. Linted, and its permissions and features match the database |
-| Design tokens, kitchen ticket, table tile | Done. Both themes pass contrast checks |
-| Website skeleton with server rendering | Done. Type-checked, tested, built and served |
-| Docker Compose | Configuration validated. **Containers not started yet** |
-| Backend skeleton | First CI run failed on one naming error, now fixed. **Waiting for the next run**, which also runs its tests for the first time |
-| Flutter skeleton | First CI run failed on a deprecated import, now moved to `material_ui`. **Waiting for the next run** |
-| CI pipeline | First run: web passed; database, backend and mobile failed. Fixes written, waiting for the next run |
+| 1. Architecture and foundation | Complete. CI passed |
+| 2. Sign-in, tenancy and entitlements | Built and tested. Closes when CI passes |
+| 3. Core restaurant operations | Next |
 
-## Do first
+## Phase 2
 
-1. Push the fixes and let CI run again. Phase 1 closes when all four jobs pass.
-2. Ask a chartered accountant about discovery and GST (decision 1).
-3. Apply for Zomato and Swiggy partner access, and register SMS sender IDs and templates. Both take time we do not control.
+| Feature | Backend | Web | Apps |
+|---|---|---|---|
+| Sign-in by code, email, staff password and invitation | Done | Done | Code and staff password |
+| Two-step sign-in and recovery codes | Done | Done | Sign-in only; set up on the web |
+| Sessions: refresh, sign out, end other devices | Done | Done | Refresh and sign out |
+| Password reset | Done | Done | On the web |
+| Consent, data export, erasure | Done | Done | On the web |
+| Registration and approval | Done | Done | Not planned |
+| Super Admin: restaurants, status, access, audit, settings, flags | Done | Done | Not planned |
+| Feature overrides for one restaurant | Done | **No screen yet** | Not planned |
+| Restaurant audit log | Done | **No screen yet** | Not planned |
+| Plan and permission checks on every endpoint | Done | Locked features shown | Arrives with the features |
+| Trial, grace period and expiry | Done | Shown to the owner | Not planned |
+| Outbox relay to Kafka | Done | Not needed | Not needed |
 
-## Next: Phase 2
+## Tests
 
-Sign-in, memberships and roles, restaurant onboarding, Super Admin, entitlement checks, audit log, consent and erasure, and the outbox relay to Kafka.
+| Where | Count | What |
+|---|---|---|
+| Database | 50 | Isolation, order rules, money, stock, erasure |
+| Backend | 84 | Over HTTP with real PostgreSQL, Redis and Kafka |
+| Web | 48 | Screens and client |
+| Browser, end to end | 5 journeys at 2 sizes | Real website and API, with accessibility checks |
+| Mobile | 38 | Client, session and screens |
+
+## Needed from outside
+
+1. **An SMS provider.** None is connected: `SmsGateway` has only a local version, so codes cannot be sent in production. It needs a registered sender and approved templates.
+2. **An email provider** (SMTP settings) and a sending domain.
+3. A chartered accountant's opinion on discovery and GST, and Zomato and Swiggy partner access.
+
+## Next: Phase 3
+
+Branches, tax registrations and the setup wizard; employees and invitations; menu; tables and QR codes; orders. JPA arrives here: Phase 2 is mostly single statements and row locks, which plain SQL states more clearly.
 
 ## Known limits and debt
 
-- Spring Boot 4.2.0 and Spring Modulith 2.2.0 are pinned from release notes. CI will show if a starter name needs a fix.
-- The Maven wrapper is missing; run `mvn wrapper:wrapper` once.
-- The local S3 image is a stand-in for development only.
-- No content security policy on the website yet. It comes with sign-in in Phase 2.
-- `psql` applies migrations in the rule tests; Flyway applies them everywhere else.
-- Five features have no endpoint of their own in the contract (alerts, inventory reports and analytics, profitability, customer insights). Their endpoints are designed at the start of their phases.
-- Tax rates, invoice layout and data-protection handling need professional review before a pilot.
+- Opening a restaurant as Super Admin records the reason and the end time. There are no restaurant screens to open yet, so it gives no view of data until Phase 3.
+- Emails are sent right after the change is saved. If the mail server is down the failure is logged and the link must be requested again. Retries arrive with the notification module in Phase 4.
+- Super Admin cannot yet list or cancel open invitations.
+- Docker images and the full compose setup have not been started by me; the configuration is validated.
+- No content security policy on the website yet.
+- The apps have not run on a phone or emulator yet.
+- Password, lockout and privacy rules need a security review before a pilot.

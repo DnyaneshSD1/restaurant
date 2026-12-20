@@ -286,10 +286,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** A copy of everything held about me */
+        get: operations["exportMyData"];
         put?: never;
-        /** Request a copy of my data */
-        post: operations["exportMyData"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2224,6 +2224,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/mfa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start two-step sign-in. Nothing changes until it is confirmed */
+        post: operations["startMfa"];
+        /** Turn off two-step sign-in. Not allowed for Super Admin */
+        delete: operations["stopMfa"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/mfa/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm with a code and receive recovery codes */
+        post: operations["confirmMfa"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/registrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Registrations, oldest first */
+        get: operations["adminListRegistrations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Platform settings */
+        get: operations["adminListSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2296,6 +2365,8 @@ export interface components {
             after?: {
                 [key: string]: unknown;
             };
+            id?: string;
+            restaurantName?: string;
         };
         Bill: {
             /** Format: uuid */
@@ -2524,17 +2595,17 @@ export interface components {
         /** @description One place this person may go. Only real access is listed. */
         Experience: {
             /** @enum {string} */
-            kind: "CUSTOMER" | "STAFF";
+            kind: "CUSTOMER" | "STAFF" | "PLATFORM";
             /** Format: uuid */
             tenantId?: string;
             restaurantName?: string;
             role?: string;
             /** @enum {string} */
-            homeScreen: "PORTAL" | "WAITER" | "KITCHEN" | "TILL" | "DELIVERY" | "CUSTOMER";
+            homeScreen: "PORTAL" | "WAITER" | "KITCHEN" | "TILL" | "DELIVERY" | "CUSTOMER" | "PLATFORM";
         };
         ExperienceChoice: {
             /** @enum {string} */
-            kind: "CUSTOMER" | "STAFF";
+            kind: "CUSTOMER" | "STAFF" | "PLATFORM";
             /** Format: uuid */
             tenantId?: string;
         };
@@ -2662,6 +2733,8 @@ export interface components {
             experience: components["schemas"]["Experience"];
             permissions: string[];
             branchIds: string[];
+            mfaEnabled: boolean;
+            csrfToken?: string;
         };
         MeUpdate: {
             fullName?: string;
@@ -2732,6 +2805,7 @@ export interface components {
         MfaVerify: {
             /** Format: uuid */
             challengeId: string;
+            /** @description Six digits from the authenticator, or a recovery code. */
             code: string;
         };
         Movement: {
@@ -2781,6 +2855,14 @@ export interface components {
             /** @enum {string} */
             status: "SUBMITTED" | "APPROVED" | "REJECTED";
             reason?: string;
+            restaurantName: string;
+            ownerName?: string;
+            ownerEmail?: string;
+            city?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** @enum {string} */
+            plan?: "BASIC" | "PRO" | "ELITE" | "ELITE_PLUS";
         };
         OpeningHours: {
             weekday: number;
@@ -3183,9 +3265,9 @@ export interface components {
         };
         Setting: {
             key: string;
-            value: {
-                [key: string]: unknown;
-            };
+            /** @description A number, text or true/false. */
+            value: unknown;
+            description?: string;
         };
         Settlement: {
             /** Format: uuid */
@@ -3223,13 +3305,16 @@ export interface components {
         /** @description Tokens appear in the body for mobile apps only. Browsers receive HttpOnly cookies. */
         SignInResult: {
             /** @enum {string} */
-            next: "SIGNED_IN" | "MFA" | "CHOOSE_EXPERIENCE";
+            next: "SIGNED_IN" | "MFA" | "MFA_SETUP" | "CHOOSE_EXPERIENCE";
             /** Format: uuid */
             mfaChallengeId?: string;
             experiences?: components["schemas"]["Experience"][];
             accessToken?: string;
             refreshToken?: string;
             expiresInSeconds?: number;
+            experience?: components["schemas"]["Experience"];
+            /** @description Browsers send this back in X-CSRF-Token. */
+            csrfToken?: string;
         };
         StaffSales: {
             /** Format: uuid */
@@ -3402,6 +3487,20 @@ export interface components {
             name: string;
             price: components["schemas"]["Paise"];
         };
+        MfaSetup: {
+            secret: string;
+            otpauthUri: string;
+        };
+        MfaCode: {
+            code: string;
+        };
+        /** @description Shown once. */
+        RecoveryCodes: {
+            codes: string[];
+        };
+        MyData: {
+            [key: string]: unknown;
+        };
     };
     responses: {
         /** @description The request could not be read */
@@ -3522,6 +3621,7 @@ export interface operations {
                 };
             };
             400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
             409: components["responses"]["E409"];
             422: components["responses"]["E422"];
             429: components["responses"]["E429"];
@@ -3557,6 +3657,7 @@ export interface operations {
                 };
             };
             400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
             409: components["responses"]["E409"];
             422: components["responses"]["E422"];
             429: components["responses"]["E429"];
@@ -3592,6 +3693,7 @@ export interface operations {
                 };
             };
             400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
             409: components["responses"]["E409"];
             422: components["responses"]["E422"];
             429: components["responses"]["E429"];
@@ -3627,6 +3729,7 @@ export interface operations {
                 };
             };
             400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
             409: components["responses"]["E409"];
             422: components["responses"]["E422"];
             429: components["responses"]["E429"];
@@ -3662,6 +3765,7 @@ export interface operations {
                 };
             };
             400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
             409: components["responses"]["E409"];
             422: components["responses"]["E422"];
             429: components["responses"]["E429"];
@@ -3734,6 +3838,7 @@ export interface operations {
                 };
             };
             400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
             409: components["responses"]["E409"];
             422: components["responses"]["E422"];
             429: components["responses"]["E429"];
@@ -3788,6 +3893,7 @@ export interface operations {
                 };
             };
             400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
             409: components["responses"]["E409"];
             422: components["responses"]["E422"];
             429: components["responses"]["E429"];
@@ -3816,6 +3922,7 @@ export interface operations {
                 };
             };
             400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
             409: components["responses"]["E409"];
             422: components["responses"]["E422"];
             429: components["responses"]["E429"];
@@ -3851,6 +3958,7 @@ export interface operations {
                 };
             };
             400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
             409: components["responses"]["E409"];
             422: components["responses"]["E422"];
             429: components["responses"]["E429"];
@@ -4110,20 +4218,25 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Done */
+            /** @description Success */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Empty"];
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["MyData"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
                 };
             };
             400: components["responses"]["E400"];
             401: components["responses"]["E401"];
             403: components["responses"]["E403"];
-            409: components["responses"]["E409"];
-            422: components["responses"]["E422"];
         };
     };
     listAddresses: {
@@ -8972,6 +9085,167 @@ export interface operations {
             403: components["responses"]["E403"];
             409: components["responses"]["E409"];
             422: components["responses"]["E422"];
+        };
+    };
+    startMfa: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["MfaSetup"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            409: components["responses"]["E409"];
+            422: components["responses"]["E422"];
+        };
+    };
+    stopMfa: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Mfa-Code": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Empty"];
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            409: components["responses"]["E409"];
+            422: components["responses"]["E422"];
+        };
+    };
+    confirmMfa: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MfaCode"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["RecoveryCodes"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            409: components["responses"]["E409"];
+            422: components["responses"]["E422"];
+        };
+    };
+    adminListRegistrations: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+                status?: "SUBMITTED" | "APPROVED" | "REJECTED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["OnboardingCase"][];
+                        /** @description Absent or null on the last page. */
+                        nextCursor?: string | null;
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+        };
+    };
+    adminListSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["Setting"][];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
         };
     };
 }

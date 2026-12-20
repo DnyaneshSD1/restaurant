@@ -98,6 +98,35 @@ SELECT t.ok('Super Admin sees both restaurants', (SELECT count(*) = 2 FROM order
 SELECT t.refused('Super Admin reading passwords', 'SELECT * FROM credential');
 SELECT t.refused('Super Admin editing an order', 'UPDATE orders SET notes = ''x''');
 SELECT t.refused('Super Admin action with no reason', format('INSERT INTO audit_log (tenant_id, actor_kind, action, entity, entity_id, correlation_id) VALUES (%L,''PLATFORM_ADMIN'',''view'',''orders'',''1'',''c'')', :A));
+
+-- Phase 2: registration, Super Admin access and erasure
+RESET ROLE;
+\set C '''dddddddd-0000-4000-8000-000000000004'''
+INSERT INTO user_account (id, phone_e164, full_name) VALUES (:C, '+919800000001', 'New Owner');
+INSERT INTO user_address (user_id, line1, city, state_code, pin_code) VALUES (:U, '2 Park Street', 'Kolkata', '19', '700016');
+SET LOCAL ROLE app_user;
+SELECT set_config('app.tenant_id', :C, true), set_config('app.user_id', :C, true);
+SELECT t.refused('registering as already active', format('INSERT INTO tenant (id, slug, name, status) VALUES (%L,''new-place'',''New Place'',''ACTIVE'')', :C));
+INSERT INTO tenant (id, slug, name) VALUES (:C, 'new-place', 'New Place');
+INSERT INTO onboarding_case (tenant_id, method, owner_name, owner_email, owner_phone, address, applicant_user_id) VALUES (:C, 'SELF_SERVICE', 'New Owner', 'n@example.com', '+919800000001', '{}', :C);
+INSERT INTO membership (tenant_id, user_id, role_id) SELECT :C, :C, id FROM role WHERE code = 'OWNER' AND tenant_id IS NULL;
+SELECT t.refused('approving your own registration', 'UPDATE onboarding_case SET status = ''APPROVED''');
+SELECT set_config('app.tenant_id', '', true);
+SELECT t.ok('an applicant can follow their registration', (SELECT count(*) = 1 FROM onboarding_case));
+SELECT t.refused('the only owner erasing their account', 'SELECT erase_current_user()');
+SELECT set_config('app.user_id', :U, true);
+SELECT t.ok('other people cannot see it', (SELECT count(*) = 0 FROM onboarding_case));
+SELECT erase_current_user();
+RESET ROLE;
+SELECT t.ok('erasure removes the person', (SELECT status = 'ERASED' AND phone_e164 IS NULL AND full_name IS NULL FROM user_account WHERE id = :U));
+SELECT t.ok('and their addresses', (SELECT count(*) = 0 FROM user_address));
+SELECT t.ok('but keeps orders for tax records', (SELECT count(*) = 2 FROM orders));
+SELECT t.ok('and leaves other people alone', (SELECT full_name = 'New Owner' FROM user_account WHERE id = :C));
+SET LOCAL ROLE app_admin;
+SELECT t.refused('Super Admin opening a restaurant with no real reason', format('INSERT INTO admin_access_grant (tenant_id, admin_user_id, reason, expires_at) VALUES (%L,%L,''look'',now() + interval ''30 minutes'')', :A, :C));
+UPDATE tenant SET status = 'ACTIVE' WHERE id = :C;
+INSERT INTO subscription (tenant_id, plan_code, cycle, status, period_start, period_end) VALUES (:C,'BASIC','MONTHLY','TRIAL',now(),now()+interval '14 days');
+SELECT t.ok('Super Admin can approve and start a trial', (SELECT status = 'ACTIVE' FROM tenant WHERE id = :C));
 RESET ROLE;
 SELECT t.ok('yearly savings: 189, 189, 389, 489 rupees', (SELECT array_agg((m.per_branch_paise*12 - a.per_branch_paise)/100 ORDER BY p.rank) = ARRAY[189,189,389,489]::bigint[]
   FROM plan p JOIN plan_price m ON m.plan_code = p.code AND m.cycle='MONTHLY' JOIN plan_price a ON a.plan_code = p.code AND a.cycle='ANNUAL'));

@@ -64,7 +64,7 @@ def order_status() -> str:
 
 
 AREAS = {
-    "Restaurants and people": "tenant onboarding_case tax_registration branch operating_hours user_account credential mfa_factor user_session consent_record user_address customer permission role role_permission membership membership_branch membership_permission invitation attendance audit_log support_ticket",
+    "Restaurants and people": "tenant onboarding_case tax_registration branch operating_hours user_account credential mfa_factor user_session consent_record user_address customer permission role role_permission membership membership_branch membership_permission invitation attendance audit_log support_ticket admin_access_grant",
     "Subscriptions": "plan plan_price feature plan_feature subscription subscription_branch entitlement_override usage_counter platform_invoice promotion feature_flag platform_setting",
     "Menu and tables": "tax_rate menu_category menu_item menu_item_variant addon_group addon menu_item_addon_group combo_component branch_menu_item menu_item_schedule dining_table table_assignment qr_code table_session",
     "Orders and kitchen": "order_status order_transition orders order_item order_event order_number_counter kitchen_station station_category review",

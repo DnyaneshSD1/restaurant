@@ -1,6 +1,17 @@
-# Sign-in flows
+# Sign-in and access
 
-## A customer scanning a table
+## Ways in
+
+| Way | For | Leads to |
+|---|---|---|
+| Mobile number and one-time code | Anyone | Customer view, plus any jobs the person has |
+| Email and password | Owners, admins, Super Admin | Their restaurant, or the Super Admin portal |
+| Mobile number and password | Staff | Their job's screen, with no role question |
+| Invitation link | New owners and employees | Their restaurant, after choosing a password |
+
+One match opens at once; several show a chooser that lists only real ones. If two-step sign-in is on, every way into a restaurant asks for it, including the one-time code. Super Admin opens only with email, password and two-step sign-in, which must be set up at the first sign-in.
+
+## A customer scanning a table (built in Phase 3)
 
 ```mermaid
 sequenceDiagram
@@ -16,15 +27,26 @@ sequenceDiagram
   API-->>App: table session and this restaurant's menu
 ```
 
-Someone already signed in goes from the scan to the menu. The session ends when the bill closes, so a saved link cannot order from home.
+## Sessions
 
-## Staff
+- Access tokens last 10 minutes and name one place: customer, one restaurant, or Super Admin.
+- The refresh token is swapped on each use; only its hash is stored. Using an old one ends the session. Two tabs refreshing within 10 seconds are not treated as theft.
+- Signing out, suspending a restaurant, changing a password and erasing an account end tokens at once through Redis. If Redis is down they end within 10 minutes instead.
+- A changed role takes effect at the next refresh.
 
-Mobile and password opens the right screen at once: the role comes from the employee's membership. A person employed by two restaurants picks the restaurant, never a role. After a one-time code, the chooser lists only what the account really has.
+## Limits
 
-## Tokens
+| What | Limit |
+|---|---|
+| One-time codes | 1 in 30 seconds, 6 an hour for a number, 30 an hour from an address |
+| Wrong guesses of a code | 5, then it is cancelled |
+| Passwords | 10 tries in 15 minutes for an account, 60 from an address |
+| Two-step codes | 10 in 15 minutes; each code works once |
 
-- Access tokens last 10 minutes and name one restaurant membership.
-- Refresh tokens are swapped on each use and stored only as hashes. Reuse of an old one ends that session.
-- Browsers use HttpOnly cookies and a CSRF header. Phones use the system keystore.
-- New owners and employees set their own password from a single-use invitation. Nobody ever knows another person's password, so the brief's "initial admin credentials" became an invitation.
+## Pending, suspended, expired
+
+| State | Owner | Staff |
+|---|---|---|
+| Registration pending | Can look in; only `subscription.manage` | None yet |
+| Suspended | Same, so the subscription can be settled | Cannot sign in |
+| Subscription expired | Can read everything and finish open work | Same; new work answers 402 |

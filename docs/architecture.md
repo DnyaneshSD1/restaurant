@@ -28,10 +28,13 @@ flowchart LR
   ai --> subscription
   analytics --> subscription
   authentication --> user
+  authentication --> notification
   billing --> order
   billing --> restaurant
   billing --> subscription
   billing --> employee
+  employee --> authentication
+  employee --> notification
   employee --> tenant
   employee --> user
   employee --> restaurant
@@ -51,6 +54,13 @@ flowchart LR
   menu --> restaurant
   menu --> subscription
   notification --> user
+  onboarding --> authentication
+  onboarding --> employee
+  onboarding --> notification
+  onboarding --> restaurant
+  onboarding --> subscription
+  onboarding --> tenant
+  onboarding --> user
   order --> menu
   order --> table
   order --> subscription
@@ -60,6 +70,8 @@ flowchart LR
   restaurant --> tenant
   restaurant --> subscription
   subscription --> tenant
+  superadmin --> subscription
+  superadmin --> tenant
   supplier --> inventory
   supplier --> subscription
   table --> restaurant
@@ -67,6 +79,8 @@ flowchart LR
   table --> employee
   tenant --> user
 ```
+
+Two modules sit on top of the rest: `onboarding` (registering and approving restaurants) and `superadmin` (the portal). Sign-in does not know about jobs: `employee` supplies them through the `StaffExperiences` interface.
 
 ## Keeping restaurants apart
 

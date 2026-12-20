@@ -1,0 +1,39 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
+import { NavLink, useNavigate } from 'react-router';
+import { api, body } from '~/lib/api';
+import type { Me } from '~/lib/session';
+
+export function SignOut() {
+  const queries = useQueryClient();
+  const navigate = useNavigate();
+  const signOut = useMutation({
+    mutationFn: () => body(api.POST('/auth/sign-out')),
+    // Leave even if the call fails: nobody should be stuck signed in on a shared tablet.
+    onSettled: () => { queries.clear(); void navigate('/login', { replace: true }); },
+  });
+  return <button type="button" disabled={signOut.isPending} onClick={() => signOut.mutate()} className="min-h-12 px-3 text-left font-semibold underline">Sign out</button>;
+}
+
+/** Sidebar on wide screens, a scrolling row of links on phones. */
+export function Shell({ me, name, links, children }: { me: Me; name: string; links: [string, string][]; children: ReactNode }) {
+  return (
+    <div className="lg:grid lg:min-h-dvh lg:grid-cols-[15rem_minmax(0,1fr)]">
+      <header className="border-b border-line bg-surface px-3 py-3 lg:flex lg:flex-col lg:border-b-0 lg:border-r lg:py-6">
+        <p className="px-3 text-lg font-bold">{name}</p>
+        <nav aria-label="Main" className="mt-2 flex gap-1 overflow-x-auto lg:mt-6 lg:flex-col">
+          {[...links, ['/account', 'My account'] as [string, string]].map(([to, label]) => (
+            <NavLink key={to} to={to} className={({ isActive }) => `flex min-h-12 shrink-0 items-center rounded-control px-3 font-semibold ${isActive ? 'bg-accent text-on-accent' : ''}`}>{label}</NavLink>
+          ))}
+        </nav>
+        <div className="mt-2 flex items-center justify-between lg:mt-auto lg:block">
+          <p className="px-3 text-sm text-ink-soft">{me.fullName ?? me.email ?? me.phone}</p>
+          <SignOut />
+        </div>
+      </header>
+      <main className="px-5 py-8 lg:px-10">{children}</main>
+    </div>
+  );
+}
+export const platformLinks: [string, string][] = [['/super-admin/dashboard', 'Overview'], ['/super-admin/registrations', 'Registrations'], ['/super-admin/restaurants', 'Restaurants'], ['/super-admin/audit-log', 'Audit log'], ['/super-admin/settings', 'Settings']];
+export const portalLinks: [string, string][] = [['/restaurant/dashboard', 'Overview']];

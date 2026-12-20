@@ -1,5 +1,4 @@
-import 'package:material_ui/material_ui.dart';
-
 import 'app.dart';
+import 'core/session/session.dart';
 
-void main() => runApp(const PlatformApp(title: 'Restaurant staff', home: StartScreen(heading: 'Staff app')));
+void main() => runPlatformApp(AppKind.staff);

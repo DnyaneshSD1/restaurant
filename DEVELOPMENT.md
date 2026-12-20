@@ -5,44 +5,63 @@ You need Docker, Java 21, Maven 3.9, Node 22 and, for the apps, Flutter 3.50. Th
 ## Run it
 
 ```sh
-cp .env.example .env                 # then change the passwords
-docker compose up -d                 # PostgreSQL, Redis, Kafka, storage, mail
-
-set -a; . ./.env; set +a             # load the passwords into this shell
-cd backend && SPRING_PROFILES_ACTIVE=local mvn spring-boot:run
-
-cd web && npm ci && npm run dev      # http://localhost:5173, design reference at /design
+cp .env.example .env                      # then change the passwords and keys
+docker compose --profile app up --build   # everything, at http://localhost:8000
 ```
 
-Or run the API and website in containers: `docker compose --profile app up --build`.
+Every email and text message lands in the local inbox at http://localhost:8025. Sign-in codes go to `<number>@sms.local`.
 
-| Service | Address |
-|---|---|
-| API health | http://localhost:8080/actuator/health |
-| Website in containers | http://localhost:3000 |
-| Mail inbox | http://localhost:8025 |
-| PostgreSQL, Redis, Kafka, S3 | localhost 5432, 6379, 9092, 9090 |
+The first Super Admin is created by an operator, then sets a password through **Forgot password**:
 
-Flutter creates its own platform folders once: `cd mobile && flutter create --platforms=android,ios --org com.platform .`, then `flutter run -t lib/main_staff.dart`.
+```sh
+set -a; . ./.env; set +a
+sh tools/create-platform-admin.sh you@example.com "Your Name"
+```
+
+They sign in at http://localhost:8000/super-admin/login and must set up two-step sign-in.
+
+To work on one part, start the rest with `docker compose up -d` and run that part yourself:
+
+```sh
+set -a; . ./.env; set +a
+cd backend && SPRING_PROFILES_ACTIVE=local PUBLIC_ORIGIN=http://localhost:5173 mvn spring-boot:run
+cd web && npm ci && npm run dev           # http://localhost:5173, design reference at /design
+```
+
+### Apps
+
+Flutter makes its platform folders once, then runs either app:
+
+```sh
+cd mobile && flutter create --platforms=android,ios --org com.platform --project-name platform_mobile .
+flutter run -t lib/main_staff.dart --dart-define=API_ORIGIN=http://10.0.2.2:8000
+```
+
+`10.0.2.2` is your machine as the Android emulator sees it; use `localhost` on the iOS simulator. Android blocks plain HTTP, so for local work add `android:usesCleartextTraffic="true"` to `android/app/src/debug/AndroidManifest.xml` only.
 
 ## Change something
 
 | To change | Do this |
 |---|---|
-| The database | Add a new `V11__...sql`; never edit one that has been released. Add a rule to `db/tests`. Run `python3 tools/generate_docs.py` |
-| A plan, feature or permission | Same: these are rows, so they need a migration and no code |
-| The API | Edit `api/openapi.yaml` first, then `cd web && npm run api:types` |
+| The database | Add a new `V12__...sql`; never edit one that has been released. Add a rule to `db/tests`. Run `python3 tools/generate_docs.py` |
+| A plan, feature or permission | Same: these are rows, so they need a migration |
+| The API | Edit `api/openapi.yaml` first, then `cd web && npm run api:types`. `ContractTest` fails if code and contract differ |
+| A restaurant endpoint | Reach data through `TenantTransactions`. Add `@PreAuthorize` for the permission and `@RequiresFeature` for the plan feature |
 | A colour or size | Edit `tokens/tokens.json`, then `cd web && npm run tokens`. Poor contrast fails the build |
 
 ## Test it
 
 | What | Command |
 |---|---|
-| Database rules | `sh db/migrate-local.sh` against an empty server prepared by `sh infra/postgres/init-roles.sh`. CI shows the exact steps |
+| Database rules | `sh db/migrate-local.sh` against an empty server prepared by `sh infra/postgres/init-roles.sh` |
 | Backend | `cd backend && mvn verify` (Docker must be running) |
-| Web | `cd web && npm run typecheck && npm test && npm run build` |
+| Web, unit and component | `cd web && npm run typecheck && npm test` |
+| Web, real browser and real API | Needs PostgreSQL and Redis on their usual ports, ports 1025, 3000, 8000 and 8080 free, and the passwords from `playwright.config.ts`. Build the jar and the website, then `cd web && npm run e2e`. CI shows each step |
+| Mobile | `cd mobile && flutter analyze && flutter test` |
 | Contract | `npx @redocly/cli@2 lint api/openapi.yaml` |
+
+Where containers cannot run, the backend tests accept prepared servers through `TEST_DATABASE_URL` and `TEST_REDIS_URL`.
 
 ## Environments
 
-`local`, `dev`, `staging` and `prod` are Spring profiles. Deployed ones log as JSON and take every password from the secrets manager. Nothing secret belongs in this repository.
+`local`, `dev`, `staging` and `prod` are Spring profiles. Deployed ones log as JSON, require TLS for mail and take every password and key from the secrets manager. Only `local` may use plain HTTP or the local inbox. Put the API behind a proxy that overwrites `X-Forwarded-For`, as `infra/nginx/default.conf` does: attempt limits rely on it.
