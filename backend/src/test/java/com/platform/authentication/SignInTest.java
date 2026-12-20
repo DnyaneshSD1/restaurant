@@ -126,14 +126,15 @@ class SignInTest extends IntegrationTest {
         Person p = newMember(newRestaurant("Spice House", "BASIC"), "OWNER");
         Caller caller = signedIn(p);
         String secret = caller.post("/me/mfa", null).ok().text("$.data.secret");
-        List<String> recovery = caller.post("/me/mfa/confirm", Map.of("code", Authenticator.code(secret, 0))).ok().read("$.data.codes");
+        String used = Authenticator.code(secret, 0);
+        List<String> recovery = caller.post("/me/mfa/confirm", Map.of("code", used)).ok().read("$.data.codes");
         assertThat(recovery).hasSize(8).doesNotHaveDuplicates();
 
         Caller next = browser();
         String challenge = next.post("/auth/email", Map.of("email", p.email(), "password", PASSWORD)).ok().is("$.data.next", "MFA").text("$.data.mfaChallengeId");
         next.get("/me").refused(401, "UNAUTHENTICATED");
         // The code that confirmed the setup was seen already, so it cannot be used again.
-        next.post("/auth/mfa", Map.of("challengeId", challenge, "code", Authenticator.code(secret, 0))).refused(422, "VALIDATION_FAILED");
+        next.post("/auth/mfa", Map.of("challengeId", challenge, "code", used)).refused(422, "VALIDATION_FAILED");
         next.post("/auth/mfa", Map.of("challengeId", challenge, "code", Authenticator.code(secret, 1))).ok().is("$.data.next", "SIGNED_IN");
         next.get("/me").ok().is("$.data.mfaEnabled", true);
 

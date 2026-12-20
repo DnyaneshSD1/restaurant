@@ -9,10 +9,10 @@ import com.platform.common.events.Outbox;
 import com.platform.support.IntegrationTest;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.stream.StreamSupport;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.common.serialization.StringDeserializer;
@@ -54,8 +54,16 @@ class OutboxRelayTest extends IntegrationTest {
 
         try (Consumer<String, String> consumer = new DefaultKafkaConsumerFactory<>(KafkaTestUtils.consumerProps(broker, "test", true), new StringDeserializer(), new StringDeserializer()).createConsumer()) {
             broker.consumeFromAnEmbeddedTopic(consumer, "tenant.events");
-            List<ConsumerRecord<String, String>> mine = StreamSupport.stream(KafkaTestUtils.getRecords(consumer, Duration.ofSeconds(20), 3).spliterator(), false)
-                    .filter(r -> r.key().equals(tenant.toString())).toList();
+            // Other tests leave events behind, and the relay sends those first, so wait for this restaurant's own.
+            List<ConsumerRecord<String, String>> mine = new ArrayList<>();
+            long end = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+            while (mine.size() < 3 && System.nanoTime() < end) {
+                consumer.poll(Duration.ofMillis(200)).forEach(r -> {
+                    if (r.key().equals(tenant.toString())) {
+                        mine.add(r);
+                    }
+                });
+            }
             assertThat(mine).extracting(r -> header(r, "type")).containsExactly("Step1", "Step2", "Step3");
             assertThat(mine).allMatch(r -> header(r, "tenant-id").equals(tenant.toString()) && !header(r, "event-id").isBlank());
         }
