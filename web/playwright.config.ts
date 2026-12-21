@@ -20,7 +20,8 @@ export default defineConfig({
   ],
   webServer: [
     { command: 'java -jar ../backend/target/platform-api.jar', url: 'http://localhost:8080/actuator/health', timeout: 120_000, reuseExistingServer: !process.env.CI,
-      env: { ...secrets, SPRING_PROFILES_ACTIVE: 'local', PLATFORM_RELAY_ENABLED: 'false', PUBLIC_ORIGIN: origin, SMTP_PORT: '1025' } },
+      // Live updates go through Kafka, so a broker must be running: CI starts one, DEVELOPMENT.md says how locally.
+      env: { ...secrets, SPRING_PROFILES_ACTIVE: 'local', KAFKA_SERVERS: process.env.KAFKA_SERVERS ?? 'localhost:9092', PUBLIC_ORIGIN: origin, SMTP_PORT: '1025' } },
     { command: 'npm start', url: 'http://localhost:3000/robots.txt', env: { PUBLIC_ORIGIN: origin }, reuseExistingServer: !process.env.CI },
     { command: 'node e2e/gateway.mjs', url: `${origin}/robots.txt`, reuseExistingServer: !process.env.CI },
   ],

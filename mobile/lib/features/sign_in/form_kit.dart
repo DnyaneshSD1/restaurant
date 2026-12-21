@@ -13,23 +13,26 @@ class SignInPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: onBack == null ? null : AppBar(leading: BackButton(onPressed: onBack)),
-        body: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(Tokens.spaceLg),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 420),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: Tokens.spaceMd,
-                  children: [Semantics(header: true, child: Text(title, style: Theme.of(context).textTheme.headlineMedium)), ...children],
-                ),
-              ),
+    appBar: onBack == null ? null : AppBar(leading: BackButton(onPressed: onBack)),
+    body: SafeArea(
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(Tokens.spaceLg),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: Tokens.spaceMd,
+              children: [
+                Semantics(header: true, child: Text(title, style: Theme.of(context).textTheme.headlineMedium)),
+                ...children,
+              ],
             ),
           ),
         ),
-      );
+      ),
+    ),
+  );
 }
 
 /// Runs an action once at a time and keeps what went wrong, for every sign-in form.
@@ -61,10 +64,16 @@ mixin Submitting<T extends StatefulWidget> on State<T> {
 
   Widget get problemBox => problem == null
       ? const SizedBox.shrink()
-      : Semantics(liveRegion: true, child: Text(problem!, style: TextStyle(color: Theme.of(context).colorScheme.error, fontWeight: FontWeight.w600)));
+      : Semantics(
+          liveRegion: true,
+          child: Text(
+            problem!,
+            style: TextStyle(color: Theme.of(context).colorScheme.error, fontWeight: FontWeight.w600),
+          ),
+        );
 
   Widget submitButton(String label, VoidCallback onPressed) => FilledButton(
-        onPressed: busy ? null : onPressed,
-        child: busy ? const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 3, semanticsLabel: 'Please wait')) : Text(label),
-      );
+    onPressed: busy ? null : onPressed,
+    child: busy ? const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 3, semanticsLabel: 'Please wait')) : Text(label),
+  );
 }

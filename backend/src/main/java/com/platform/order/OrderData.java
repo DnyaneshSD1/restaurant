@@ -27,11 +27,19 @@ final class OrderData {
     record Quote(long subtotal, long discount, long tax, long delivery, long total, List<UUID> unavailable) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record Line(UUID id, UUID menuItemId, String name, int quantity, long unitPrice, long lineTotal, List<String> choices, String instructions, String prep) {}
+    record Line(UUID id, UUID menuItemId, String name, int quantity, long unitPrice, long lineTotal, List<String> choices, String instructions, String prep, Instant prepStartedAt, Instant preparedAt) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record Order(UUID id, String number, UUID branchId, String fulfilment, String source, String tableLabel, String customerName, String notes, String status, String statusReason, String paymentStatus, List<Line> lines,
-                 long subtotal, long discount, long tax, long delivery, long total, int version, List<String> allowedNext, Instant createdAt) {}
+                 long subtotal, long discount, long tax, long delivery, long total, int version, List<String> allowedNext, Instant createdAt, int priority) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record Ticket(UUID orderId, String number, String place, String tableLabel, String fulfilment, String status, int priority, Instant placedAt, Instant acceptedAt, String notes,
+                  List<Line> lines, int version, List<String> allowedNext) {}
+
+    record Prep(@NotNull @Pattern(regexp = "PREPARING|PREPARED") String prep) {}
+
+    record Rush(@NotNull Boolean rush) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record Event(int seq, String from, String to, String reason, String actorName, Instant at) {}

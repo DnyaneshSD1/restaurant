@@ -149,6 +149,51 @@ SELECT t.refused('one GSTIN twice at one restaurant', format('INSERT INTO tax_re
 SELECT set_config('app.tenant_id', :B, true);
 INSERT INTO tax_registration (tenant_id, legal_name, gstin, state_code, scheme) VALUES (:B, 'One Company', '29ZZZZZ9999Z1Z9', '29', 'REGULAR');
 SELECT t.ok('two brands of one company share a GSTIN', (SELECT count(*) = 1 FROM tax_registration WHERE gstin = '29ZZZZZ9999Z1Z9'));
+
+-- Phase 4: bills, invoices, the till and notices (still as the app, at restaurant B)
+\set M '''dddddddd-0000-4000-8000-000000000004'''
+INSERT INTO membership (id, tenant_id, user_id, role_id) VALUES (:M, :B, :U, :B);
+INSERT INTO bill (id, tenant_id, branch_id, subtotal_paise, cgst_paise, sgst_paise) VALUES (:M, :B, :B, 28000, 700, 700);
+SELECT t.refused('a bill with unequal GST halves', format('INSERT INTO bill (tenant_id, branch_id, subtotal_paise, cgst_paise, sgst_paise) VALUES (%L,%L,100,5,4)', :B, :B));
+SELECT t.refused('an invoice for a bill not yet settled', format('INSERT INTO invoice (tenant_id, bill_id, tax_registration_id, financial_year, number, snapshot) SELECT %L,%L,id,''2627'',''INV2627-1'',''{}'' FROM tax_registration', :B, :M));
+SELECT t.refused('cash with no register open', format('INSERT INTO payment (tenant_id, bill_id, method, amount_paise, status, idempotency_key) VALUES (%L,%L,''CASH'',100,''CAPTURED'',''c0'')', :B, :M));
+INSERT INTO register_shift (id, tenant_id, branch_id, opened_by, opening_paise) VALUES (:M, :B, :B, :M, 50000);
+SELECT t.refused('two open registers at one branch', format('INSERT INTO register_shift (tenant_id, branch_id, opened_by, opening_paise) VALUES (%L,%L,%L,0)', :B, :B, :M));
+INSERT INTO payment (tenant_id, bill_id, shift_id, method, amount_paise, status, idempotency_key) VALUES (:B, :M, :M, 'CASH', 20000, 'CAPTURED', 'c1');
+SELECT t.refused('paying more than the bill', format('INSERT INTO payment (tenant_id, bill_id, method, amount_paise, status, idempotency_key) VALUES (%L,%L,''UPI'',9401,''CAPTURED'',''u1'')', :B, :M));
+INSERT INTO payment (tenant_id, bill_id, method, amount_paise, status, idempotency_key) VALUES (:B, :M, 'UPI', 9400, 'CAPTURED', 'u2');
+UPDATE bill SET status = 'SETTLED' WHERE id = :M;
+SELECT t.ok('settling stamps the time and moves the version', (SELECT settled_at IS NOT NULL AND version = 1 FROM bill WHERE id = :M));
+SELECT t.refused('changing a settled bill', format('UPDATE bill SET discount_paise = 100 WHERE id = %L', :M));
+SELECT t.refused('a payment on a settled bill', format('INSERT INTO payment (tenant_id, bill_id, method, amount_paise, status, idempotency_key) VALUES (%L,%L,''UPI'',1,''CAPTURED'',''u3'')', :B, :M));
+INSERT INTO invoice (id, tenant_id, bill_id, tax_registration_id, financial_year, number, snapshot) SELECT :M, :B, :M, id, '2627', 'INV2627-1', '{}' FROM tax_registration;
+SELECT t.refused('editing an invoice', format('UPDATE invoice SET number = ''X'' WHERE id = %L', :M));
+SELECT t.refused('a credit note larger than its invoice', format('INSERT INTO credit_note (tenant_id, invoice_id, number, amount_paise, reason) VALUES (%L,%L,''CN2627-1'',29401,''x'')', :B, :M));
+INSERT INTO credit_note (tenant_id, invoice_id, number, amount_paise, reason) VALUES (:B, :M, 'CN2627-1', 29400, 'Guest complaint');
+UPDATE bill SET status = 'CANCELLED', cancel_reason = 'Guest complaint' WHERE id = :M;
+SELECT t.refused('changing a cancelled bill', format('UPDATE bill SET label = ''x'' WHERE id = %L', :M));
+SELECT t.refused('closing a register with an unexplained difference', format('UPDATE register_shift SET closed_at = now(), expected_paise = 70000, counted_paise = 69000 WHERE id = %L', :M));
+UPDATE register_shift SET closed_at = now(), expected_paise = 70000, counted_paise = 69000, difference_note = 'Change given twice' WHERE id = :M;
+INSERT INTO bill (id, tenant_id, branch_id, subtotal_paise) VALUES (:U, :B, :B, 500);
+SELECT t.refused('cash into a closed register', format('INSERT INTO payment (tenant_id, bill_id, shift_id, method, amount_paise, status, idempotency_key) VALUES (%L,%L,%L,''CASH'',500,''CAPTURED'',''c2'')', :B, :U, :M));
+INSERT INTO notification (tenant_id, user_id, event_id, channel, template_code) VALUES (:B, :U, :M, 'IN_APP', 'order.ready');
+UPDATE notification SET read_at = now();
+SELECT t.refused('rewriting a notice', 'UPDATE notification SET data = ''{"x":1}''');
+SELECT t.refused('the app reading the message queue', 'SELECT * FROM claim_messages(1)');
+SELECT t.refused('a rush flag other than 0 or 1', format('UPDATE orders SET priority = 5 WHERE id = %L', :B));
+SELECT queue_message('EMAIL', 'a@example.com', 'auth.reset', '\x00');
+SET LOCAL ROLE app_relay;
+SELECT t.ok('a failed email waits 30 seconds before its retry', (SELECT count(*) = 0 FROM claim_messages(10)));
+RESET ROLE;
+UPDATE notification SET next_attempt_at = now() WHERE channel = 'EMAIL';
+SET LOCAL ROLE app_relay;
+SELECT t.ok('then the sender takes it once', (SELECT count(*) = 1 FROM claim_messages(10)) AND (SELECT count(*) = 0 FROM claim_messages(10)));
+RESET ROLE;
+UPDATE notification SET next_attempt_at = now() WHERE channel = 'EMAIL';
+SET LOCAL ROLE app_relay;
+SELECT finish_message(c.id, true, NULL) FROM claim_messages(10) c;
+RESET ROLE;
+SELECT t.ok('a sent message keeps no address or link', (SELECT status = 'SENT' AND address IS NULL AND sealed IS NULL FROM notification WHERE channel = 'EMAIL'));
 RESET ROLE;
 SELECT t.ok('yearly savings: 189, 189, 389, 489 rupees', (SELECT array_agg((m.per_branch_paise*12 - a.per_branch_paise)/100 ORDER BY p.rank) = ARRAY[189,189,389,489]::bigint[]
   FROM plan p JOIN plan_price m ON m.plan_code = p.code AND m.cycle='MONTHLY' JOIN plan_price a ON a.plan_code = p.code AND a.cycle='ANNUAL'));

@@ -1,5 +1,7 @@
 package com.platform.superadmin;
 
+import com.platform.notification.Templates;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.platform.common.audit.AuditLog;
 import com.platform.common.audit.AuditReader;
@@ -55,8 +57,10 @@ class Platform {
     private final AuditReader auditReader;
     private final Outbox outbox;
     private final ObjectMapper json;
+    private final Templates templates;
 
-    Platform(PlatformDatabase platform, Tenants tenants, Entitlements entitlements, RevokedSessions revoked, AuditLog audit, AuditReader auditReader, Outbox outbox, ObjectMapper json) {
+    Platform(PlatformDatabase platform, Tenants tenants, Entitlements entitlements, RevokedSessions revoked, AuditLog audit, AuditReader auditReader, Outbox outbox, ObjectMapper json, Templates templates) {
+        this.templates = templates;
         this.platform = platform;
         this.tenants = tenants;
         this.entitlements = entitlements;
@@ -114,6 +118,18 @@ class Platform {
                     .param(tenantId).param(admin).param(reason).query((r, n) -> r.getObject(1, OffsetDateTime.class).toInstant()).single();
             record(db, tenantId, admin, "Opened restaurant data", "tenant", tenantId, null, Map.of("until", until.toString()), reason);
             return until;
+        });
+    }
+
+    java.util.List<Templates.Template> templates() {
+        return platform.in(templates::all);
+    }
+
+    Templates.Template template(String code, String channel, String subject, String body, UUID admin) {
+        return platform.in(db -> {
+            Templates.Template t = templates.update(db, code, channel, subject, body);
+            audit.write(db, new AuditLog.Entry(null, admin, AuditLog.By.PLATFORM_ADMIN, "Changed a message template", "notification_template", code + "/" + channel, null, Map.of("body", t.body()), null));
+            return t;
         });
     }
 

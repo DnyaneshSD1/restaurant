@@ -514,6 +514,7 @@ erDiagram
     uuid table_id FK
     timestamp_with_time_zone opened_at
     timestamp_with_time_zone closed_at
+    timestamp_with_time_zone bill_requested_at
   }
 ```
 
@@ -640,19 +641,26 @@ erDiagram
 
 ```mermaid
 erDiagram
+  bill ||--o{ bill : split_from
   branch ||--o{ bill : branch_id
+  membership ||--o{ bill : created_by
+  table_session ||--o{ bill : table_session_id
+  tax_registration ||--o{ bill : tax_registration_id
   bill ||--o{ bill_line : bill_id
   order_item ||--o{ bill_line : order_item_id
   invoice ||--o{ credit_note : invoice_id
+  tax_registration ||--o{ credit_note : tax_registration_id
   bill ||--o{ invoice : bill_id
   tax_registration ||--o{ invoice : tax_registration_id
   tax_registration ||--o{ invoice_series : tax_registration_id
   bill ||--o{ payment : bill_id
   gateway_account ||--o{ payment : gateway_account_id
+  membership ||--o{ payment : taken_by
   register_shift ||--o{ payment : shift_id
   membership ||--o{ refund : requested_by
   payment ||--o{ refund : payment_id
   branch ||--o{ register_shift : branch_id
+  membership ||--o{ register_shift : closed_by
   membership ||--o{ register_shift : opened_by
   gateway_account ||--o{ settlement : gateway_account_id
   bill {
@@ -674,6 +682,13 @@ erDiagram
     text cancel_reason
     integer version
     timestamp_with_time_zone created_at
+    uuid table_session_id FK
+    uuid tax_registration_id FK
+    text label
+    uuid created_by FK
+    timestamp_with_time_zone cancelled_at
+    text idempotency_key
+    uuid split_from FK
   }
   bill_line {
     uuid tenant_id PK
@@ -709,6 +724,8 @@ erDiagram
     bigint amount_paise
     text reason
     timestamp_with_time_zone issued_at
+    uuid tax_registration_id FK
+    character financial_year
   }
   register_shift {
     uuid id PK
@@ -721,6 +738,7 @@ erDiagram
     text difference_note
     timestamp_with_time_zone opened_at
     timestamp_with_time_zone closed_at
+    uuid closed_by FK
   }
   gateway_account {
     uuid id PK
@@ -745,6 +763,7 @@ erDiagram
     text idempotency_key
     timestamp_with_time_zone created_at
     timestamp_with_time_zone captured_at
+    uuid taken_by FK
   }
   refund {
     uuid id PK
@@ -1019,6 +1038,9 @@ erDiagram
     timestamp_with_time_zone created_at
     timestamp_with_time_zone sent_at
     timestamp_with_time_zone read_at
+    text address
+    bytea sealed
+    timestamp_with_time_zone next_attempt_at
   }
   outbox_event {
     uuid id PK

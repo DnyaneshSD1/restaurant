@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { QueryView } from '~/components/query-view';
+import { usePollWhenOffline } from '~/lib/live';
 import { TableTile, type TableState } from '~/components/table-tile';
 import { Button, Check, Dialog, Field, linkButton, Notice, PageTitle } from '~/components/ui';
 import { api, body, unwrap, type Schemas } from '~/lib/api';
@@ -13,6 +14,7 @@ type Order = Schemas['Order'];
 
 export function tableState(t: Table, orders: Order[]): TableState {
   const mine = orders.filter((o) => o.branchId === t.branchId && o.tableLabel === t.label);
+  if (t.billRequestedAt) return 'BILL';
   return mine.some((o) => o.status === 'READY') ? 'READY' : mine.length ? 'ORDERED' : t.openSessionId ? 'SEATED' : 'FREE';
 }
 
@@ -20,7 +22,8 @@ export function Tables() {
   const can = useCan();
   const branches = useBranches();
   const tables = useTables();
-  const orders = useQuery({ queryKey: ['orders', 'live', ''], refetchInterval: 5_000, queryFn: () => body(api.GET('/orders', { params: { query: { live: true, limit: 100 } } })) });
+  const poll = usePollWhenOffline(10_000);
+  const orders = useQuery({ queryKey: ['orders', 'live', ''], refetchInterval: poll, queryFn: () => body(api.GET('/orders', { params: { query: { live: true, limit: 100 } } })) });
   const [editing, setEditing] = useState<Table | { branchId: string } | null>(null);
   const [openId, setOpen] = useState('');
   const opened = tables.data?.find((t) => t.id === openId);

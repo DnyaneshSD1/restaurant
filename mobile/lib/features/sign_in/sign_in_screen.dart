@@ -34,10 +34,7 @@ class _SignInScreenState extends State<SignInScreen> with Submitting {
   Future<void> _go() async {
     final phone = indianMobile(_phone.text);
     if (phone == null || (_usePassword && _password.text.isEmpty)) {
-      setState(() => fieldProblems = {
-            if (phone == null) 'phone': 'Enter a 10-digit mobile number',
-            if (_usePassword && _password.text.isEmpty) 'password': 'Enter your password',
-          });
+      setState(() => fieldProblems = {if (phone == null) 'phone': 'Enter a 10-digit mobile number', if (_usePassword && _password.text.isEmpty) 'password': 'Enter your password'});
       return;
     }
     await submit(() async {
@@ -56,35 +53,37 @@ class _SignInScreenState extends State<SignInScreen> with Submitting {
   Widget build(BuildContext context) {
     final staff = widget.session.app == AppKind.staff;
     if (_sentTo case final String phone) return CodeScreen(session: widget.session, phone: phone, wait: _wait, onBack: () => setState(() => _sentTo = null));
-    return SignInPage(title: staff ? 'Staff sign-in' : 'Sign in to order', children: [
-      problemBox,
-      AutofillGroup(
-        child: Column(spacing: 16, children: [
-          TextField(
-            controller: _phone,
-            keyboardType: TextInputType.phone,
-            autofillHints: const [AutofillHints.telephoneNumberNational],
-            textInputAction: _usePassword ? TextInputAction.next : TextInputAction.done,
-            onSubmitted: _usePassword ? null : (_) => _go(),
-            decoration: InputDecoration(labelText: 'Mobile number', errorText: fieldProblems['phone'], border: const OutlineInputBorder()),
+    return SignInPage(
+      title: staff ? 'Staff sign-in' : 'Sign in to order',
+      children: [
+        problemBox,
+        AutofillGroup(
+          child: Column(
+            spacing: 16,
+            children: [
+              TextField(
+                controller: _phone,
+                keyboardType: TextInputType.phone,
+                autofillHints: const [AutofillHints.telephoneNumberNational],
+                textInputAction: _usePassword ? TextInputAction.next : TextInputAction.done,
+                onSubmitted: _usePassword ? null : (_) => _go(),
+                decoration: InputDecoration(labelText: 'Mobile number', errorText: fieldProblems['phone'], border: const OutlineInputBorder()),
+              ),
+              if (_usePassword)
+                TextField(
+                  controller: _password,
+                  obscureText: true,
+                  autofillHints: const [AutofillHints.password],
+                  onSubmitted: (_) => _go(),
+                  decoration: InputDecoration(labelText: 'Password', errorText: fieldProblems['password'], border: const OutlineInputBorder()),
+                ),
+            ],
           ),
-          if (_usePassword)
-            TextField(
-              controller: _password,
-              obscureText: true,
-              autofillHints: const [AutofillHints.password],
-              onSubmitted: (_) => _go(),
-              decoration: InputDecoration(labelText: 'Password', errorText: fieldProblems['password'], border: const OutlineInputBorder()),
-            ),
-        ]),
-      ),
-      submitButton(_usePassword ? 'Sign in' : 'Send code', _go),
-      if (staff)
-        TextButton(
-          onPressed: busy ? null : () => setState(() => _usePassword = !_usePassword),
-          child: Text(_usePassword ? 'Use a code instead' : 'Use my password'),
         ),
-    ]);
+        submitButton(_usePassword ? 'Sign in' : 'Send code', _go),
+        if (staff) TextButton(onPressed: busy ? null : () => setState(() => _usePassword = !_usePassword), child: Text(_usePassword ? 'Use a code instead' : 'Use my password')),
+      ],
+    );
   }
 }
 
@@ -133,27 +132,31 @@ class _CodeScreenState extends State<CodeScreen> with Submitting {
   }
 
   @override
-  Widget build(BuildContext context) => SignInPage(title: 'Enter the code', onBack: widget.onBack, children: [
-        Text('Sent to ${widget.phone}'),
-        problemBox,
-        TextField(
-          controller: _code,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          maxLength: 6,
-          autofillHints: const [AutofillHints.oneTimeCode],
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          onChanged: (text) {
-            if (text.length == 6) unawaited(_go());
-          },
-          decoration: InputDecoration(labelText: 'Code', errorText: fieldProblems['code'], border: const OutlineInputBorder()),
-        ),
-        submitButton('Continue', _go),
-        TextButton(
-          onPressed: _left > 0 || busy ? null : () => submit(() async => _count(await widget.session.sendCode(widget.phone))),
-          child: Text(_left > 0 ? 'Send again in ${_left}s' : 'Send again'),
-        ),
-      ]);
+  Widget build(BuildContext context) => SignInPage(
+    title: 'Enter the code',
+    onBack: widget.onBack,
+    children: [
+      Text('Sent to ${widget.phone}'),
+      problemBox,
+      TextField(
+        controller: _code,
+        autofocus: true,
+        keyboardType: TextInputType.number,
+        maxLength: 6,
+        autofillHints: const [AutofillHints.oneTimeCode],
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        onChanged: (text) {
+          if (text.length == 6) unawaited(_go());
+        },
+        decoration: InputDecoration(labelText: 'Code', errorText: fieldProblems['code'], border: const OutlineInputBorder()),
+      ),
+      submitButton('Continue', _go),
+      TextButton(
+        onPressed: _left > 0 || busy ? null : () => submit(() async => _count(await widget.session.sendCode(widget.phone))),
+        child: Text(_left > 0 ? 'Send again in ${_left}s' : 'Send again'),
+      ),
+    ],
+  );
 }
 
 class SecondStepScreen extends StatefulWidget {
@@ -176,17 +179,21 @@ class _SecondStepScreenState extends State<SecondStepScreen> with Submitting {
   }
 
   @override
-  Widget build(BuildContext context) => SignInPage(title: 'Two-step sign-in', onBack: widget.session.signOut, children: [
-        const Text('Enter the code from your authenticator app, or a recovery code.'),
-        problemBox,
-        TextField(
-          controller: _code,
-          autofocus: true,
-          autocorrect: false,
-          decoration: InputDecoration(labelText: 'Code', errorText: fieldProblems['code'], border: const OutlineInputBorder()),
-        ),
-        submitButton('Continue', () => submit(() => widget.session.secondStep(widget.challengeId, _code.text.trim()))),
-      ]);
+  Widget build(BuildContext context) => SignInPage(
+    title: 'Two-step sign-in',
+    onBack: widget.session.signOut,
+    children: [
+      const Text('Enter the code from your authenticator app, or a recovery code.'),
+      problemBox,
+      TextField(
+        controller: _code,
+        autofocus: true,
+        autocorrect: false,
+        decoration: InputDecoration(labelText: 'Code', errorText: fieldProblems['code'], border: const OutlineInputBorder()),
+      ),
+      submitButton('Continue', () => submit(() => widget.session.secondStep(widget.challengeId, _code.text.trim()))),
+    ],
+  );
 }
 
 class ChooseScreen extends StatefulWidget {
@@ -201,18 +208,17 @@ class ChooseScreen extends StatefulWidget {
 
 class _ChooseScreenState extends State<ChooseScreen> with Submitting {
   @override
-  Widget build(BuildContext context) => SignInPage(title: 'Where are you working today?', onBack: widget.session.signOut, children: [
-        problemBox,
-        for (final place in widget.places)
-          Card(
-            margin: EdgeInsets.zero,
-            clipBehavior: Clip.antiAlias,
-            child: ListTile(
-              enabled: !busy,
-              title: Text(place.restaurantName ?? ''),
-              subtitle: Text(place.role ?? ''),
-              onTap: () => submit(() => widget.session.choose(place)),
-            ),
-          ),
-      ]);
+  Widget build(BuildContext context) => SignInPage(
+    title: 'Where are you working today?',
+    onBack: widget.session.signOut,
+    children: [
+      problemBox,
+      for (final place in widget.places)
+        Card(
+          margin: EdgeInsets.zero,
+          clipBehavior: Clip.antiAlias,
+          child: ListTile(enabled: !busy, title: Text(place.restaurantName ?? ''), subtitle: Text(place.role ?? ''), onTap: () => submit(() => widget.session.choose(place))),
+        ),
+    ],
+  );
 }

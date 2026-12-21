@@ -9,11 +9,11 @@ class Experience {
   const Experience({required this.kind, required this.homeScreen, this.tenantId, this.restaurantName, this.role});
 
   Experience.from(Json j)
-      : kind = j['kind']! as String,
-        homeScreen = j['homeScreen']! as String,
-        tenantId = j['tenantId'] as String?,
-        restaurantName = j['restaurantName'] as String?,
-        role = j['role'] as String?;
+    : kind = j['kind']! as String,
+      homeScreen = j['homeScreen']! as String,
+      tenantId = j['tenantId'] as String?,
+      restaurantName = j['restaurantName'] as String?,
+      role = j['role'] as String?;
 
   final String kind;
   final String homeScreen;
@@ -99,8 +99,7 @@ class Session extends ChangeNotifier {
 
   Future<void> secondStep(String challengeId, String code) async => _proceed(await api.post('/auth/mfa', {'challengeId': challengeId, 'code': code}) as Json);
 
-  Future<void> choose(Experience place) async =>
-      _proceed(await api.post('/auth/experience', {'kind': place.kind, if (place.tenantId != null) 'tenantId': place.tenantId}) as Json);
+  Future<void> choose(Experience place) async => _proceed(await api.post('/auth/experience', {'kind': place.kind, if (place.tenantId != null) 'tenantId': place.tenantId}) as Json);
 
   Future<void> _proceed(Json result) async {
     if (result['mfaChallengeId'] case final String id) return _set(NeedsSecondStep(id));

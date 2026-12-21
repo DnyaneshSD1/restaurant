@@ -13,7 +13,7 @@ const now = new Date('2026-12-20T14:30:00Z');
 const line = (id: string, name: string, quantity: number, extra: Partial<Schemas['OrderLine']> = {}): Schemas['OrderLine'] =>
   ({ id, name, quantity, unitPrice: 14000, lineTotal: 14000 * quantity, choices: [], prep: 'WAITING', ...extra });
 const ticket = (n: number, place: string, status: Schemas['KitchenTicket']['status'], ago: number, lines: Schemas['OrderLine'][]): Schemas['KitchenTicket'] =>
-  ({ orderId: String(n), number: `A-${n}`, place, fulfilment: 'DINE_IN', status, priority: 0, placedAt: new Date(now.getTime() - ago * 60_000).toISOString(), lines, version: 1 });
+  ({ orderId: String(n), number: `A-${n}`, place, fulfilment: 'DINE_IN', status, priority: 0, placedAt: new Date(now.getTime() - ago * 60_000).toISOString(), lines, version: 1, allowedNext: ({ CONFIRMED: ['ACCEPTED', 'REJECTED'], ACCEPTED: ['PREPARING'], PREPARING: ['READY'] } as Record<string, Schemas['KitchenTicket']['status'][]>)[status] ?? [] });
 const samples = [
   ticket(41, 'Table 7', 'CONFIRMED', 1, [line('1', 'Paneer butter masala', 2, { instructions: 'No onion' }), line('2', 'Garlic naan', 4)]),
   ticket(40, 'Table 3', 'ACCEPTED', 4, [line('3', 'Masala dosa', 3)]),

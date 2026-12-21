@@ -1,27 +1,5 @@
-import { type Browser, type Page } from '@playwright/test';
-import { expect, fillRegistration, newEmail, newName, newPhone, signInByCode, superAdmin, test, wellMade } from './support';
+import { expect, go, newEmail, newPhone, openRestaurant, PASSWORD, signInByCode, test, wellMade } from './support';
 
-const PASSWORD = 'spices from the coast';
-
-/** An owner with a fresh, approved restaurant, signed in to the portal. */
-async function openRestaurant(page: Page, browser: Browser, inbox: Parameters<typeof superAdmin>[1]) {
-  const [email, name] = [newEmail('owner'), newName('Spice House')];
-  const office = await (await browser.newContext()).newPage();
-  await superAdmin(office, inbox);
-  await office.goto('/super-admin/restaurants/new');
-  await fillRegistration(office, name, email);
-  await office.getByLabel('Mobile number').fill(newPhone());
-  await office.getByRole('button', { name: 'Create and invite the owner' }).click();
-  await expect(office.getByRole('heading', { name })).toBeVisible();
-  await page.goto(await inbox.link(email));
-  await page.getByLabel('Your name').fill('Asha Rao');
-  await page.getByLabel('New password').fill(PASSWORD);
-  await page.getByLabel('Type it again').fill(PASSWORD);
-  await page.getByRole('button', { name: 'Join' }).click();
-  await expect(page.getByRole('heading', { name })).toBeVisible();
-  return { name, office };
-}
-const go = (page: Page, link: string) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: link, exact: true }).click();
 
 test('an owner sets up a branch, menu, tables and QR codes, and a guest’s order reaches the kitchen', async ({ page, browser, inbox }, info) => {
   test.setTimeout(120_000);
@@ -142,7 +120,8 @@ test('an invited waiter takes an order and sees only a waiter’s tools', async 
   await waiter.getByLabel('New password').fill(PASSWORD);
   await waiter.getByLabel('Type it again').fill(PASSWORD);
   await waiter.getByRole('button', { name: 'Join' }).click();
-  await expect(waiter.getByRole('heading', { name: 'Orders' })).toBeVisible();
+  await expect(waiter.getByRole('heading', { name: 'Floor' })).toBeVisible();
+  await wellMade(waiter);
   await expect(waiter.getByRole('link', { name: 'Settings' })).toBeHidden();
   await waiter.getByRole('link', { name: 'New order' }).click();
   await waiter.getByLabel('For', { exact: true }).selectOption({ label: 'Table T1' });

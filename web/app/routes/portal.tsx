@@ -2,8 +2,9 @@ import { Outlet } from 'react-router';
 import { Guard } from '~/components/guard';
 import { privateMeta } from '~/components/plain-page';
 import { portalLinks, Shell } from '~/components/shell';
+import { LiveProvider } from '~/lib/live';
 
 export const meta = privateMeta('Your restaurant');
 export default function Portal() {
-  return <Guard allow={['PORTAL', 'WAITER', 'KITCHEN', 'TILL']}>{(me) => <Shell me={me} name={me.experience.restaurantName ?? ''} links={portalLinks(me)}><Outlet /></Shell>}</Guard>;
+  return <Guard allow={['PORTAL', 'WAITER', 'KITCHEN', 'TILL']}>{(me) => <LiveProvider><Shell me={me} name={me.experience.restaurantName ?? ''} links={portalLinks(me)} bell><Outlet /></Shell></LiveProvider>}</Guard>;
 }

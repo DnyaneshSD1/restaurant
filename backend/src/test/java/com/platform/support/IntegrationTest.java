@@ -18,7 +18,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 
 /** The whole application over HTTP, with helpers to set the scene. Each test makes its own people and restaurants. */
-@SpringBootTest(properties = "platform.relay.enabled=false")
+@SpringBootTest(properties = {"platform.relay.enabled=false", "platform.consumers.enabled=false", "platform.messages.enabled=false"})
 @AutoConfigureMockMvc
 @ContextConfiguration(initializers = Infrastructure.class)
 @Import({SentMessages.Config.class, MemoryStore.Config.class})

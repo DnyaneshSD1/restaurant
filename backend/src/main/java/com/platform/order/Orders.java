@@ -19,6 +19,8 @@ import com.platform.table.TableSessions;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -179,6 +181,7 @@ class Orders {
                 throw ApiException.field("reason", "Give a reason.");
             }
             jdbc.sql("UPDATE orders SET status = ?, status_reason = ? WHERE tenant_id = current_tenant() AND id = ?").param(to).param(why).param(id).update();
+            dishes(id, to);
             publish("Order" + camel(to), shop.tenantId(), id, order.branchId(), to);
             if (Set.of("CANCELLED", "REJECTED").contains(to)) {
                 audit.write(jdbc, new AuditLog.Entry(shop.tenantId(), actor.userId(), actor.kind() == Actor.Kind.STAFF ? By.MEMBER : By.CUSTOMER, camel(to) + " an order", "orders", id, Map.of("status", order.status()), Map.of("status", to), why));
@@ -187,12 +190,21 @@ class Orders {
         });
     }
 
+    /** Dishes follow the order: all done when it is ready, stopped when it is cancelled or rejected. */
+    void dishes(UUID order, String status) {
+        if ("READY".equals(status)) {
+            jdbc.sql("UPDATE order_item SET prep = 'PREPARED', prep_started_at = coalesce(prep_started_at, now()), prepared_at = now() WHERE tenant_id = current_tenant() AND order_id = ? AND prep IN ('WAITING','PREPARING')").param(order).update();
+        } else if (Set.of("CANCELLED", "REJECTED").contains(status)) {
+            jdbc.sql("UPDATE order_item SET prep = 'CANCELLED' WHERE tenant_id = current_tenant() AND order_id = ? AND prep IN ('WAITING','PREPARING')").param(order).update();
+        }
+    }
+
     Order get(Actor actor, UUID id) {
         TenantContext shop = actor.kind() == Actor.Kind.STAFF ? actor.tenant() : ownersOf(actor, id);
         return transactions.in(shop, () -> reader.one(actor, id));
     }
 
-    private Order lock(Actor actor, UUID id, int version) {
+    Order lock(Actor actor, UUID id, int version) {
         jdbc.sql("SELECT id FROM orders WHERE tenant_id = current_tenant() AND id = ? FOR UPDATE").param(id).query(UUID.class).optional().orElseThrow(ApiException::notFound);
         Order order = reader.one(actor, id);
         if (order.version() != version) {
@@ -258,8 +270,39 @@ class Orders {
         return today.format(DateTimeFormatter.ofPattern("yyMMdd")) + "-" + n;
     }
 
-    private void publish(String type, UUID tenant, UUID order, UUID branch, String status) {
-        outbox.publish(jdbc, "order.events", type, tenant, order, Map.of("orderId", order, "branchId", branch, "status", status));
+    private record Info(String number, String fulfilment, String tableLabel, UUID tableId, UUID customerUserId, UUID submitterUserId) {}
+
+    /**
+     * Each event names who should hear of it, worked out here because this module knows who submitted the order
+     * and where it is. A guest's new order goes to the table's waiters; a ready order to whoever submitted it and
+     * the table's waiters. With nobody named, everyone at the branch who can confirm orders hears.
+     */
+    void publish(String type, UUID tenant, UUID order, UUID branch, String status) {
+        Info i = jdbc.sql("""
+                SELECT o.number, o.fulfilment, d.label AS table_label, d.id AS table_id, c.user_id AS customer_user_id, m.user_id AS submitter_user_id
+                  FROM orders o LEFT JOIN table_session v ON v.tenant_id = o.tenant_id AND v.id = o.table_session_id
+                  LEFT JOIN dining_table d ON d.tenant_id = v.tenant_id AND d.id = v.table_id
+                  LEFT JOIN customer c ON c.tenant_id = o.tenant_id AND c.id = o.customer_id
+                  LEFT JOIN membership m ON m.tenant_id = o.tenant_id AND m.id = o.submitted_by
+                 WHERE o.tenant_id = current_tenant() AND o.id = ?""").param(order).query(Info.class).single();
+        String place = i.tableLabel() != null ? "Table " + i.tableLabel() : ("TAKEAWAY".equals(i.fulfilment()) ? "Takeaway " : "Delivery ") + i.number();
+        Map<String, Object> payload = new LinkedHashMap<>(Map.of("orderId", order, "branchId", branch, "status", status, "number", i.number(), "place", place));
+        if (i.customerUserId() != null) {
+            payload.put("customerUserId", i.customerUserId());
+        }
+        String template = "OrderPlaced".equals(type) && i.submitterUserId() == null ? "order.new" : "OrderReady".equals(type) ? "order.ready" : null;
+        if (template != null) {
+            Set<UUID> people = new LinkedHashSet<>();
+            if ("order.ready".equals(template) && i.submitterUserId() != null) {
+                people.add(i.submitterUserId());
+            }
+            people.addAll(sessions.assignees(i.tableId()));
+            if (people.isEmpty()) {
+                people.addAll(memberships.usersWith(jdbc, branch, "order.advance"));
+            }
+            payload.put("notice", Map.of("template", template, "users", people, "data", Map.of("place", place, "number", i.number())));
+        }
+        outbox.publish(jdbc, "order.events", type, tenant, order, payload);
     }
 
     private static String source(Actor actor, TableSessions.Visit visit) {

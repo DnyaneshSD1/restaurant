@@ -20,10 +20,7 @@ class HomeScreen extends StatelessWidget {
       ),
       body: Padding(
         padding: const EdgeInsets.all(Tokens.spaceLg),
-        child: Text(
-          staff ? 'You are signed in as ${place.role}. Delivery screens are not open yet.' : 'You are signed in. Ordering is not open yet.',
-          style: Theme.of(context).textTheme.bodyLarge,
-        ),
+        child: Text(staff ? 'You are signed in as ${place.role}. Delivery screens are not open yet.' : 'You are signed in. Ordering is not open yet.', style: Theme.of(context).textTheme.bodyLarge),
       ),
     );
   }

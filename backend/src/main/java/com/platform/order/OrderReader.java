@@ -36,7 +36,7 @@ class OrderReader implements OpenOrders {
                    o.total_paise, o.version, o.created_at,
                    CASE WHEN :staff THEN ARRAY(SELECT x.to_status FROM order_transition x JOIN order_status s ON s.code = x.to_status WHERE x.fulfilment = o.fulfilment AND x.from_status = o.status
                                                   AND x.permission_code = ANY(:permissions) AND x.to_status <> 'REFUNDED' ORDER BY s.position)
-                        WHEN o.status = 'CREATED' THEN ARRAY['CANCELLED'] ELSE '{}' END
+                        WHEN o.status = 'CREATED' THEN ARRAY['CANCELLED'] ELSE '{}' END, o.priority
               FROM orders o LEFT JOIN customer c ON c.tenant_id = o.tenant_id AND c.id = o.customer_id
               LEFT JOIN table_session v ON v.tenant_id = o.tenant_id AND v.id = o.table_session_id LEFT JOIN dining_table d ON d.tenant_id = v.tenant_id AND d.id = v.table_id
              WHERE o.tenant_id = current_tenant()""";
@@ -73,6 +73,23 @@ class OrderReader implements OpenOrders {
                 .param("at", Timestamp.from(before.at())).param("id", before.id()).param("branch", branchId).param("statuses", statuses.toArray(String[]::new)).param("limit", limit + 1).query((r, n) -> order(r)).list());
     }
 
+    /** What the kitchen works on: confirmed and later, rush orders first, then the oldest. */
+    List<Order> kitchen(Actor actor, UUID branchId) {
+        return withLines(jdbc.sql(ORDER + """
+                 AND o.status IN ('CONFIRMED','ACCEPTED','PREPARING','READY') AND (:all OR o.branch_id = ANY(:mine::uuid[])) AND (:branch::uuid IS NULL OR o.branch_id = :branch::uuid)
+                 ORDER BY o.priority DESC, o.created_at, o.id LIMIT 200""").param("staff", true).param("permissions", permissions(actor)).param("all", actor.allBranches())
+                .param("mine", actor.branchIds().stream().map(UUID::toString).toArray(String[]::new)).param("branch", branchId).query((r, n) -> order(r)).list());
+    }
+
+    Map<UUID, java.time.Instant> acceptedAt(List<UUID> orders) {
+        Map<UUID, java.time.Instant> at = new HashMap<>();
+        jdbc.sql("SELECT order_id, max(at) FROM order_event WHERE tenant_id = current_tenant() AND to_status = 'ACCEPTED' AND order_id = ANY(?::uuid[]) GROUP BY order_id")
+                .param(orders.stream().map(UUID::toString).toArray(String[]::new)).query(r -> {
+                    at.put(r.getObject(1, UUID.class), r.getObject(2, OffsetDateTime.class).toInstant());
+                });
+        return at;
+    }
+
     List<Event> events(Actor actor, UUID id) {
         one(actor, id);
         return jdbc.sql("""
@@ -83,13 +100,13 @@ class OrderReader implements OpenOrders {
 
     private List<Order> withLines(List<Order> orders) {
         Map<UUID, List<Line>> lines = new HashMap<>();
-        jdbc.sql("SELECT order_id, id, menu_item_id, name, quantity, unit_paise, line_paise, choices::text, instructions, prep FROM order_item WHERE tenant_id = current_tenant() AND order_id = ANY(?::uuid[]) ORDER BY position, id")
+        jdbc.sql("SELECT order_id, id, menu_item_id, name, quantity, unit_paise, line_paise, choices::text, instructions, prep, prep_started_at, prepared_at FROM order_item WHERE tenant_id = current_tenant() AND order_id = ANY(?::uuid[]) ORDER BY position, id")
                 .param(orders.stream().map(o -> o.id().toString()).toArray(String[]::new)).query(r -> {
                     List<String> choices = Arrays.stream(json.readValue(r.getString(8), Choice[].class)).map(Choice::name).toList();
-                    lines.computeIfAbsent(r.getObject(1, UUID.class), k -> new ArrayList<>()).add(new Line(r.getObject(2, UUID.class), r.getObject(3, UUID.class), r.getString(4), r.getInt(5), r.getLong(6), r.getLong(7), choices, r.getString(9), r.getString(10)));
+                    lines.computeIfAbsent(r.getObject(1, UUID.class), k -> new ArrayList<>()).add(new Line(r.getObject(2, UUID.class), r.getObject(3, UUID.class), r.getString(4), r.getInt(5), r.getLong(6), r.getLong(7), choices, r.getString(9), r.getString(10), instant(r.getObject(11, OffsetDateTime.class)), instant(r.getObject(12, OffsetDateTime.class))));
                 });
         return orders.stream().map(o -> new Order(o.id(), o.number(), o.branchId(), o.fulfilment(), o.source(), o.tableLabel(), o.customerName(), o.notes(), o.status(), o.statusReason(), o.paymentStatus(), lines.getOrDefault(o.id(), List.of()),
-                o.subtotal(), o.discount(), o.tax(), o.delivery(), o.total(), o.version(), o.allowedNext(), o.createdAt())).toList();
+                o.subtotal(), o.discount(), o.tax(), o.delivery(), o.total(), o.version(), o.allowedNext(), o.createdAt(), o.priority())).toList();
     }
 
     private static String[] permissions(Actor actor) {
@@ -98,6 +115,10 @@ class OrderReader implements OpenOrders {
 
     private static Order order(ResultSet r) throws SQLException {
         return new Order(r.getObject(1, UUID.class), r.getString(2), r.getObject(3, UUID.class), r.getString(4), r.getString(5), r.getString(6), r.getString(7), r.getString(8), r.getString(9), r.getString(10), r.getString(11), List.of(),
-                r.getLong(12), r.getLong(13), r.getLong(14), r.getLong(15), r.getLong(16), r.getInt(17), Arrays.asList((String[]) r.getArray(19).getArray()), r.getObject(18, OffsetDateTime.class).toInstant());
+                r.getLong(12), r.getLong(13), r.getLong(14), r.getLong(15), r.getLong(16), r.getInt(17), Arrays.asList((String[]) r.getArray(19).getArray()), r.getObject(18, OffsetDateTime.class).toInstant(), r.getInt(20));
+    }
+
+    static java.time.Instant instant(OffsetDateTime t) {
+        return t == null ? null : t.toInstant();
     }
 }

@@ -2,6 +2,7 @@ package com.platform.table;
 
 import com.platform.common.web.ApiException;
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -47,6 +48,27 @@ public class TableSessions {
     public Optional<Visit> find(UUID sessionId) {
         return jdbc.sql("SELECT s.id, s.table_id, s.branch_id, t.label AS table_label FROM table_session s JOIN dining_table t ON t.id = s.table_id WHERE s.id = ? AND s.closed_at IS NULL")
                 .param(sessionId).query(Visit.class).optional();
+    }
+
+    /** The people who look after a table. */
+    public List<UUID> assignees(UUID tableId) {
+        if (tableId == null) {
+            return List.of();
+        }
+        return jdbc.sql("SELECT m.user_id FROM table_assignment a JOIN membership m ON m.tenant_id = a.tenant_id AND m.id = a.membership_id WHERE a.table_id = ? AND m.status = 'ACTIVE' ORDER BY m.user_id")
+                .param(tableId).query(UUID.class).list();
+    }
+
+    /** Returns false when the visit had already ended. */
+    public boolean requestBill(UUID sessionId) {
+        return jdbc.sql("UPDATE table_session SET bill_requested_at = coalesce(bill_requested_at, now()) WHERE id = ? AND closed_at IS NULL").param(sessionId).update() > 0;
+    }
+
+    /** After a bill is paid: the guests may go once nothing is still on its way. */
+    public void endIfDone(UUID sessionId) {
+        if (sessionId != null && !orders.anyAt(sessionId)) {
+            close(sessionId);
+        }
     }
 
     void close(UUID sessionId) {

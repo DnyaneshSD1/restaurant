@@ -29,6 +29,12 @@ spring:
       connect-timeout: 2s
   kafka:
     bootstrap-servers: ${KAFKA_SERVERS:localhost:9092}
+    consumer:
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+    listener:
+      missing-topics-fatal: false
+      ack-mode: record
     producer:
       acks: all
       properties:

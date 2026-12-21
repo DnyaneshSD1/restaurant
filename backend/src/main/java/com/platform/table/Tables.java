@@ -23,7 +23,7 @@ import org.springframework.stereotype.Service;
 class Tables {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record Table(UUID id, @NotNull(message = "Choose a branch") UUID branchId, @NotBlank(message = "Enter a table number or name") @Size(max = 20) String label, @Min(value = 1, message = "Enter the number of seats") @Max(100) int seats,
-                 @Size(max = 40) String area, @NotNull Boolean active, UUID openSessionId, List<UUID> assignedTo) {}
+                 @Size(max = 40) String area, @NotNull Boolean active, UUID openSessionId, List<UUID> assignedTo, java.time.Instant billRequestedAt, Boolean mine) {}
 
     private final JdbcClient jdbc;
     private final TenantTransactions transactions;
@@ -49,13 +49,14 @@ class Tables {
     private List<Table> load(Actor actor, UUID branchId, UUID only) {
         return jdbc.sql("""
                 SELECT t.id, t.branch_id, t.label, t.seats, t.area, t.is_active, s.id,
-                       ARRAY(SELECT a.membership_id FROM table_assignment a JOIN membership m ON m.id = a.membership_id AND m.status = 'ACTIVE' WHERE a.table_id = t.id)
+                       ARRAY(SELECT a.membership_id FROM table_assignment a JOIN membership m ON m.id = a.membership_id AND m.status = 'ACTIVE' WHERE a.table_id = t.id), s.bill_requested_at,
+                       EXISTS (SELECT 1 FROM table_assignment a JOIN membership m ON m.id = a.membership_id AND m.status = 'ACTIVE' WHERE a.table_id = t.id AND m.user_id = :me::uuid)
                   FROM dining_table t LEFT JOIN table_session s ON s.table_id = t.id AND s.closed_at IS NULL
                  WHERE (:branch::uuid IS NULL OR t.branch_id = :branch::uuid) AND (:only::uuid IS NULL OR t.id = :only::uuid) AND (:all OR t.branch_id = ANY(:mine::uuid[]))
                  ORDER BY t.area NULLS FIRST, length(t.label), t.label""")
-                .param("branch", branchId).param("only", only).param("all", actor.allBranches()).param("mine", actor.branchIds().stream().map(UUID::toString).toArray(String[]::new))
+                .param("branch", branchId).param("only", only).param("me", actor.userId()).param("all", actor.allBranches()).param("mine", actor.branchIds().stream().map(UUID::toString).toArray(String[]::new))
                 .query((r, n) -> new Table(r.getObject(1, UUID.class), r.getObject(2, UUID.class), r.getString(3), r.getInt(4), r.getString(5), r.getBoolean(6), r.getObject(7, UUID.class),
-                        Arrays.asList((UUID[]) r.getArray(8).getArray()))).list();
+                        Arrays.asList((UUID[]) r.getArray(8).getArray()), r.getObject(9, java.time.OffsetDateTime.class) == null ? null : r.getObject(9, java.time.OffsetDateTime.class).toInstant(), r.getBoolean(10))).list();
     }
 
     Table save(Actor actor, UUID id, Table in) {

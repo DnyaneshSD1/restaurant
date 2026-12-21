@@ -43,6 +43,7 @@ class ApiClient {
   Future<Json>? _refreshing;
 
   Future<Object?> get(String path) => _send('GET', path, null);
+
   /// [key] makes a repeat safe: the server returns the first result instead of acting twice.
   Future<Object?> post(String path, [Json? body, String? key]) => _send('POST', path, body, key);
 

@@ -6,8 +6,7 @@ export type HomeScreen = Schemas['Experience']['homeScreen'];
 
 export const homePath: Record<HomeScreen, string> = {
   PLATFORM: '/super-admin/dashboard', PORTAL: '/restaurant/dashboard', CUSTOMER: '/account',
-  // Waiters, the kitchen and the till share the orders screen until their own screens arrive in Phase 4.
-  WAITER: '/restaurant/orders', KITCHEN: '/restaurant/orders', TILL: '/restaurant/orders', DELIVERY: '/start',
+  WAITER: '/restaurant/floor', KITCHEN: '/restaurant/kitchen', TILL: '/restaurant/billing', DELIVERY: '/start',
 };
 
 export function useMe() {

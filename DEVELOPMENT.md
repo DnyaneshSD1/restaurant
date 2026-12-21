@@ -45,7 +45,7 @@ flutter run -t lib/main_staff.dart --dart-define=API_ORIGIN=http://10.0.2.2:8000
 
 | To change | Do this |
 |---|---|
-| The database | Add a new `V13__...sql`; never edit one that has been released. Add a rule to `db/tests`. Run `python3 tools/generate_docs.py` |
+| The database | Add a new `V14__...sql`; never edit one that has been released. Add a rule to `db/tests`. Run `python3 tools/generate_docs.py` |
 | A plan, feature or permission | Same: these are rows, so they need a migration |
 | The API | Edit `api/openapi.yaml` first, then `cd web && npm run api:types`. `ContractTest` fails if code and contract differ |
 | A restaurant endpoint | Reach data through `TenantTransactions`. Add `@PreAuthorize` for the permission and `@RequiresFeature` for the plan feature |
@@ -59,11 +59,30 @@ flutter run -t lib/main_staff.dart --dart-define=API_ORIGIN=http://10.0.2.2:8000
 | Database rules | `sh db/migrate-local.sh` against an empty server prepared by `sh infra/postgres/init-roles.sh` |
 | Backend | `cd backend && mvn verify` (Docker must be running) |
 | Web, unit and component | `cd web && npm run typecheck && npm test` |
-| Web, real browser and real API | Needs PostgreSQL and Redis on their usual ports, ports 1025, 3000, 8000 and 8080 free, and the passwords from `playwright.config.ts`. Build the jar and the website, then `cd web && npm run e2e`. CI shows each step |
+| Web, real browser and real API | Needs PostgreSQL and Redis on their usual ports, Kafka (below), ports 1025, 3000, 8000 and 8080 free, and the passwords from `playwright.config.ts`. Build the jar and the website, then `cd web && npm run e2e`. CI shows each step |
 | Mobile | `cd mobile && flutter analyze && flutter test` |
 | Contract | `npx @redocly/cli@2 lint api/openapi.yaml` |
 
 Where containers cannot run, the backend tests accept prepared servers through `TEST_DATABASE_URL` and `TEST_REDIS_URL`.
+
+The browser tests follow live updates through Kafka. `docker compose up -d kafka` gives one on `localhost:9092`. Without Docker, start a one-node broker from the test classpath and pass its address on:
+
+```sh
+cd backend && mvn -q test-compile dependency:build-classpath -Dmdep.outputFile=target/cp.txt -Dmdep.includeScope=test
+java -cp target/test-classes:target/classes:$(cat target/cp.txt) com.platform.support.LocalKafka &
+cd ../web && KAFKA_SERVERS=$(cat ../backend/target/kafka-servers.txt) npm run e2e
+```
+
+## Screens by job
+
+| Who | Web | Staff app |
+|---|---|---|
+| Kitchen | `/restaurant/kitchen` (also `/chef/kitchen`): columns for new, cooking and ready; tap a dish to start it, then again when done; sound after one tap | Kitchen tab |
+| Waiter | `/restaurant/floor` (also `/waiter/dashboard`): tables, food ready to serve, ask for the bill, find a dish | Tables and Menu tabs |
+| Till | `/restaurant/billing`: bills, discounts, splits, marking paid, receipts | On the web |
+| Everyone | The bell: new orders, ready food and bill requests | The bell |
+
+Messages Super Admin can reword are at `/super-admin/messages`.
 
 ## Environments
 

@@ -77,4 +77,16 @@ public class Memberships implements StaffExperiences {
     public UUID idOf(JdbcClient connection, UUID userId) {
         return connection.sql("SELECT id FROM membership WHERE tenant_id = current_tenant() AND user_id = ?").param(userId).query(UUID.class).single();
     }
+
+    /** Everyone working at a branch today who holds a permission, counting their own grants and denials. */
+    public List<UUID> usersWith(JdbcClient connection, UUID branchId, String permission) {
+        return connection.sql("""
+                SELECT m.user_id FROM membership m JOIN role r ON r.id = m.role_id
+                 WHERE m.tenant_id = current_tenant() AND m.status = 'ACTIVE'
+                   AND (r.all_branches OR EXISTS (SELECT 1 FROM membership_branch b WHERE b.membership_id = m.id AND b.branch_id = :branch))
+                   AND (EXISTS (SELECT 1 FROM role_permission p WHERE p.role_id = r.id AND p.permission_code = :p)
+                        OR EXISTS (SELECT 1 FROM membership_permission g WHERE g.membership_id = m.id AND g.permission_code = :p AND g.granted))
+                   AND NOT EXISTS (SELECT 1 FROM membership_permission g WHERE g.membership_id = m.id AND g.permission_code = :p AND NOT g.granted)
+                 ORDER BY m.user_id""").param("branch", branchId).param("p", permission).query(UUID.class).list();
+    }
 }

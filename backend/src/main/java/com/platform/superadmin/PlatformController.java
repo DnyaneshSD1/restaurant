@@ -1,5 +1,7 @@
 package com.platform.superadmin;
 
+import com.platform.notification.Templates;
+
 import com.platform.common.audit.AuditReader;
 import com.platform.common.security.Actor;
 import com.platform.common.web.ApiResponse;
@@ -42,6 +44,8 @@ class PlatformController {
     record OverrideInput(@NotBlank String feature, @NotNull Boolean granted, @Positive Integer monthlyLimit, @NotBlank @Size(min = 3, max = 500, message = "Give a reason") String reason, Instant expiresAt) {}
 
     record FlagInput(@NotNull Boolean enabled, @NotNull @Min(0) @Max(100) Integer rolloutPercent) {}
+
+    record TemplateInput(@NotNull @Pattern(regexp = "IN_APP|PUSH|EMAIL|SMS") String channel, @Size(max = 150) String subject, @NotBlank @Size(max = 2000) String body) {}
 
     record TicketStatus(@NotNull @Pattern(regexp = "OPEN|WAITING|RESOLVED") String status) {}
 
@@ -97,6 +101,16 @@ class PlatformController {
     @PostMapping("/support-tickets/{id}/status")
     ApiResponse<Platform.Ticket> ticketStatus(@PathVariable UUID id, @Valid @RequestBody TicketStatus body) {
         return ApiResponse.ok("Saved", platform.setTicketStatus(id, body.status(), Actor.current().userId()));
+    }
+
+    @GetMapping("/templates")
+    ApiResponse<List<Templates.Template>> templates() {
+        return ApiResponse.ok("OK", platform.templates());
+    }
+
+    @PutMapping("/templates/{code}")
+    ApiResponse<Templates.Template> template(@PathVariable String code, @Valid @RequestBody TemplateInput b) {
+        return ApiResponse.ok("Saved", platform.template(code, b.channel(), b.subject(), b.body(), Actor.current().userId()));
     }
 
     @GetMapping("/feature-flags")

@@ -12,15 +12,17 @@ class Branch {
 
 class DiningTable {
   DiningTable.from(Json j)
-      : id = j['id']! as String,
-        branchId = j['branchId']! as String,
-        label = j['label']! as String,
-        seats = j['seats']! as int,
-        active = j['active']! as bool,
-        seated = j['openSessionId'] != null;
+    : id = j['id']! as String,
+      branchId = j['branchId']! as String,
+      label = j['label']! as String,
+      seats = j['seats']! as int,
+      active = j['active']! as bool,
+      seated = j['openSessionId'] != null,
+      wantsBill = j['billRequestedAt'] != null,
+      mine = j['mine'] == true;
   final String id, branchId, label;
   final int seats;
-  final bool active, seated;
+  final bool active, seated, wantsBill, mine;
 }
 
 class Priced {
@@ -39,14 +41,21 @@ class AddonGroup {
 
 class Dish {
   Dish.from(Json j)
-      : id = j['id']! as String,
-        name = j['name']! as String,
-        diet = switch (j['diet']) { 'VEG' => 'Veg', 'EGG' => 'Egg', 'VEGAN' => 'Vegan', _ => 'Non-veg' },
-        price = j['price']! as int,
-        available = j['available']! as bool,
-        variants = _list(j['variants'], Priced.from),
-        groups = _list(j['addonGroups'], AddonGroup.from);
+    : id = j['id']! as String,
+      allergens = (j['allergens'] as List<Object?>? ?? const []).cast<String>(),
+      name = j['name']! as String,
+      diet = switch (j['diet']) {
+        'VEG' => 'Veg',
+        'EGG' => 'Egg',
+        'VEGAN' => 'Vegan',
+        _ => 'Non-veg',
+      },
+      price = j['price']! as int,
+      available = j['available']! as bool,
+      variants = _list(j['variants'], Priced.from),
+      groups = _list(j['addonGroups'], AddonGroup.from);
   final String id, name, diet;
+  final List<String> allergens;
   final int price;
   final bool available;
   final List<Priced> variants;
@@ -73,34 +82,73 @@ class CartLine {
   int get unit => (variant?.price ?? dish.price) + addons.fold(0, (sum, a) => sum + a.price);
   String get details => [?variant?.name, for (final a in addons) a.name, if (note.isNotEmpty) note].join(', ');
   bool sameAs(CartLine o) => dish.id == o.dish.id && variant?.id == o.variant?.id && note == o.note && addons.map((a) => a.id).join() == o.addons.map((a) => a.id).join();
-  Json toJson() => {'menuItemId': dish.id, 'variantId': ?variant?.id, 'addonIds': [for (final a in addons) a.id], 'quantity': quantity, if (note.isNotEmpty) 'instructions': note};
+  Json toJson() => {
+    'menuItemId': dish.id,
+    'variantId': ?variant?.id,
+    'addonIds': [for (final a in addons) a.id],
+    'quantity': quantity,
+    if (note.isNotEmpty) 'instructions': note,
+  };
 }
 
 class OrderLine {
   OrderLine.from(Json j)
-      : name = j['name']! as String,
-        quantity = j['quantity']! as int,
-        choices = (j['choices']! as List<Object?>).cast<String>(),
-        note = j['instructions'] as String?;
-  final String name;
+    : id = j['id'] as String? ?? '',
+      name = j['name']! as String,
+      quantity = j['quantity']! as int,
+      choices = (j['choices']! as List<Object?>).cast<String>(),
+      note = j['instructions'] as String?,
+      prep = j['prep'] as String? ?? 'WAITING';
+  final String id, name, prep;
   final int quantity;
   final List<String> choices;
   final String? note;
 }
 
+/// An order as the kitchen sees it.
+class Ticket {
+  Ticket.from(Json j)
+    : orderId = j['orderId']! as String,
+      number = j['number']! as String,
+      place = j['place']! as String,
+      status = j['status']! as String,
+      rush = j['priority'] == 1,
+      placedAt = DateTime.parse(j['placedAt']! as String),
+      version = j['version']! as int,
+      notes = j['notes'] as String?,
+      next = (j['allowedNext'] as List<Object?>? ?? const []).cast<String>(),
+      lines = _list(j['lines'], OrderLine.from);
+  final String orderId, number, place, status;
+  final bool rush;
+  final DateTime placedAt;
+  final int version;
+  final String? notes;
+  final List<String> next;
+  final List<OrderLine> lines;
+  static List<Ticket> all(Object? json) => _list(json, Ticket.from);
+}
+
+class Notice {
+  Notice.from(Json j) : id = j['id']! as String, title = j['title']! as String, body = j['body']! as String, read = j['readAt'] != null, at = DateTime.parse(j['createdAt']! as String);
+  final String id, title, body;
+  final bool read;
+  final DateTime at;
+  static List<Notice> all(Object? json) => _list(json, Notice.from);
+}
+
 class Order {
   Order.from(Json j)
-      : id = j['id']! as String,
-        number = j['number']! as String,
-        branchId = j['branchId']! as String,
-        tableLabel = j['tableLabel'] as String?,
-        status = j['status']! as String,
-        total = j['total']! as int,
-        version = j['version']! as int,
-        next = (j['allowedNext']! as List<Object?>).cast<String>(),
-        placedAt = DateTime.parse(j['createdAt']! as String),
-        notes = j['notes'] as String?,
-        lines = _list(j['lines'], OrderLine.from);
+    : id = j['id']! as String,
+      number = j['number']! as String,
+      branchId = j['branchId']! as String,
+      tableLabel = j['tableLabel'] as String?,
+      status = j['status']! as String,
+      total = j['total']! as int,
+      version = j['version']! as int,
+      next = (j['allowedNext']! as List<Object?>).cast<String>(),
+      placedAt = DateTime.parse(j['createdAt']! as String),
+      notes = j['notes'] as String?,
+      lines = _list(j['lines'], OrderLine.from);
   final String id, number, branchId, status;
   final String? tableLabel, notes;
   final int total, version;
@@ -114,8 +162,17 @@ class Order {
 }
 
 const statusWords = {
-  'CREATED': 'New, not confirmed', 'CONFIRMED': 'Confirmed', 'ACCEPTED': 'Accepted by the kitchen', 'PREPARING': 'Being prepared', 'READY': 'Ready',
-  'OUT_FOR_DELIVERY': 'Out for delivery', 'DELIVERED': 'Delivered', 'COMPLETED': 'Completed', 'CANCELLED': 'Cancelled', 'REJECTED': 'Rejected', 'REFUNDED': 'Refunded',
+  'CREATED': 'New, not confirmed',
+  'CONFIRMED': 'Confirmed',
+  'ACCEPTED': 'Accepted by the kitchen',
+  'PREPARING': 'Being prepared',
+  'READY': 'Ready',
+  'OUT_FOR_DELIVERY': 'Out for delivery',
+  'DELIVERED': 'Delivered',
+  'COMPLETED': 'Completed',
+  'CANCELLED': 'Cancelled',
+  'REJECTED': 'Rejected',
+  'REFUNDED': 'Refunded',
 };
 const moveWords = {'CONFIRMED': 'Confirm', 'ACCEPTED': 'Accept', 'PREPARING': 'Start cooking', 'READY': 'Mark ready', 'COMPLETED': 'Complete', 'CANCELLED': 'Cancel', 'REJECTED': 'Reject'};
 

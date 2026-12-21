@@ -16,6 +16,9 @@ export default [
     route('dashboard', 'routes/portal-dashboard.tsx'),
     route('orders', 'routes/portal-orders.tsx'),
     route('orders/new', 'routes/portal-new-order.tsx'),
+    route('kitchen', 'routes/portal-kitchen.tsx'),
+    route('floor', 'routes/portal-floor.tsx'),
+    route('billing', 'routes/portal-billing.tsx'),
     route('tables', 'routes/portal-tables.tsx'),
     route('menu', 'routes/portal-menu.tsx'),
     route('employees', 'routes/portal-employees.tsx'),
@@ -34,7 +37,11 @@ export default [
     route('support', 'routes/platform-support.tsx'),
     route('audit-log', 'routes/platform-audit-log.tsx'),
     route('settings', 'routes/platform-settings.tsx'),
+    route('messages', 'routes/platform-messages.tsx'),
   ]),
+  // The addresses the brief names for the kitchen and waiter screens.
+  route('chef/kitchen', 'routes/chef-kitchen.tsx'),
+  route('waiter/dashboard', 'routes/waiter-dashboard.tsx'),
   // A working reference for designers and developers. Never in a production build.
   ...(process.env.NODE_ENV === 'production' ? [] : [route('design', 'routes/design.tsx')]),
   route('*', 'routes/not-found.tsx'),

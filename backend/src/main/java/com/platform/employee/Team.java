@@ -172,7 +172,7 @@ class Team {
         if (email != null) {
             messages.email("member.invited", email, values);
         } else {
-            messages.sms("member.invited", phone, values);
+            messages.smsLink("member.invited", phone, values);
         }
         return made.invitation();
     }

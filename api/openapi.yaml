@@ -2,7 +2,7 @@
 openapi: 3.1.0
 info:
   title: Restaurant platform API
-  version: 1.0.0-phase3
+  version: 1.0.0-phase4
   license:
     name: Proprietary
     identifier: LicenseRef-Proprietary
@@ -56,6 +56,8 @@ tags:
   description: AI
 - name: Super Admin
   description: Super Admin
+- name: Live updates
+  description: Live updates
 paths:
   /auth/codes:
     post:
@@ -1133,6 +1135,10 @@ paths:
       parameters:
       - $ref: '#/components/parameters/Cursor'
       - $ref: '#/components/parameters/Limit'
+      - name: unread
+        in: query
+        schema:
+          type: boolean
       responses:
         '200':
           description: Success
@@ -4309,6 +4315,14 @@ paths:
       - $ref: '#/components/parameters/Cursor'
       - $ref: '#/components/parameters/Limit'
       - $ref: '#/components/parameters/BranchId'
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum:
+          - OPEN
+          - SETTLED
+          - CANCELLED
       responses:
         '200':
           description: Success
@@ -8194,6 +8208,48 @@ paths:
           $ref: '#/components/responses/E409'
         '422':
           $ref: '#/components/responses/E422'
+  /admin/templates:
+    get:
+      operationId: adminListTemplates
+      tags:
+      - Super Admin
+      summary: The wording of every notification, by code and channel
+      x-phase: 4
+      x-access: platform
+      security:
+      - bearer: []
+      - cookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Template'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
   /admin/templates/{code}:
     put:
       operationId: adminSetTemplate
@@ -8973,6 +9029,131 @@ paths:
           $ref: '#/components/responses/E409'
         '422':
           $ref: '#/components/responses/E422'
+  /live/tickets:
+    post:
+      operationId: createLiveTicket
+      tags:
+      - Live updates
+      summary: A one-time ticket, valid for 30 seconds, to open the live-update WebSocket. Messages say what changed;
+        fetch it through this API
+      x-phase: 4
+      x-access: user
+      security:
+      - bearer: []
+      - cookie: []
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/LiveTicket'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '401':
+          $ref: '#/components/responses/E401'
+        '429':
+          $ref: '#/components/responses/E429'
+  /orders/{id}/priority:
+    put:
+      operationId: setOrderPriority
+      tags:
+      - Orders
+      summary: Mark an order as a rush, or not
+      x-phase: 4
+      x-access: order.advance or kitchen.advance
+      security:
+      - bearer: []
+      - cookie: []
+      x-feature: kitchen.display
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Rush'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/Order'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+        '422':
+          $ref: '#/components/responses/E422'
+  /me/notifications/read-all:
+    post:
+      operationId: readAllNotifications
+      tags:
+      - My account
+      summary: Mark all as read
+      x-phase: 4
+      x-access: user
+      security:
+      - bearer: []
+      - cookie: []
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Empty'
+        '401':
+          $ref: '#/components/responses/E401'
 components:
   securitySchemes:
     bearer:
@@ -9247,6 +9428,10 @@ components:
       - due
       - status
       - version
+      - branchId
+      - label
+      - lines
+      - createdAt
       properties:
         id:
           type: string
@@ -9286,6 +9471,36 @@ components:
           type: string
         version:
           type: integer
+        branchId:
+          type: string
+          format: uuid
+        label:
+          type: string
+          description: Table or order numbers, for people
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/BillLine'
+        discountReason:
+          type: string
+        cancelReason:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        settledAt:
+          type: string
+          format: date-time
+        invoiceKind:
+          type: string
+          enum:
+          - TAX_INVOICE
+          - BILL_OF_SUPPLY
+          - RECEIPT
+          description: A tax invoice for a regular GST registration, a bill of supply for the composition scheme,
+            a receipt otherwise
+        creditNoteNumber:
+          type: string
     BillInput:
       type: object
       description: Several orders on one bill is a merge.
@@ -9323,13 +9538,22 @@ components:
             $ref: '#/components/schemas/BillPart'
     BillSplit:
       type: object
-      required:
-      - parts
+      description: Either parts, each with chosen lines, or ways for equal shares of everything
       properties:
         parts:
           type: array
+          minItems: 2
+          maxItems: 20
           items:
             $ref: '#/components/schemas/BillShare'
+        ways:
+          type: integer
+          minimum: 2
+          maximum: 20
+        version:
+          type: integer
+      required:
+      - version
     Branch:
       type: object
       required:
@@ -9695,6 +9919,7 @@ components:
       type: object
       required:
       - reason
+      - version
       properties:
         amount:
           $ref: '#/components/schemas/Paise'
@@ -9702,6 +9927,8 @@ components:
           type: number
         reason:
           type: string
+        version:
+          type: integer
     EmailSignIn:
       type: object
       required:
@@ -10129,6 +10356,18 @@ components:
             $ref: '#/components/schemas/OrderLine'
         version:
           type: integer
+        tableLabel:
+          type: string
+        notes:
+          type: string
+        acceptedAt:
+          type: string
+          format: date-time
+        allowedNext:
+          type: array
+          items:
+            type: string
+          description: Moves this person may make now
     LinesAdd:
       type: object
       required:
@@ -10468,10 +10707,11 @@ components:
     Notification:
       type: object
       required:
-      - id
-      - title
       - body
       - createdAt
+      - id
+      - kind
+      - title
       properties:
         id:
           type: string
@@ -10486,6 +10726,15 @@ components:
         createdAt:
           type: string
           format: date-time
+        kind:
+          type: string
+          description: The template, such as order.ready
+        orderId:
+          type: string
+          format: uuid
+        branchId:
+          type: string
+          format: uuid
     OfflineSettle:
       type: object
       description: Marks the bill settled. Basic and Pro record no method or history.
@@ -10667,6 +10916,9 @@ components:
           type: string
         statusReason:
           type: string
+        priority:
+          type: integer
+          description: 1 is a rush order
     OrderEvent:
       type: object
       required:
@@ -10758,6 +11010,12 @@ components:
         menuItemId:
           type: string
           format: uuid
+        prepStartedAt:
+          type: string
+          format: date-time
+        preparedAt:
+          type: string
+          format: date-time
     OrderLineInput:
       type: object
       required:
@@ -11255,6 +11513,8 @@ components:
       properties:
         reason:
           type: string
+        version:
+          type: integer
     Receipt:
       type: object
       required:
@@ -11915,6 +12175,13 @@ components:
           items:
             type: string
             format: uuid
+        billRequestedAt:
+          type: string
+          format: date-time
+        mine:
+          type: boolean
+          readOnly: true
+          description: True when the person asking is assigned to this table.
     TableAssignment:
       type: object
       required:
@@ -12184,3 +12451,46 @@ components:
           - OPEN
           - WAITING
           - RESOLVED
+    BillLine:
+      type: object
+      required:
+      - orderItemId
+      - name
+      - quantity
+      - amount
+      properties:
+        orderItemId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        quantity:
+          type: number
+          description: Can be a fraction after an equal split
+        amount:
+          $ref: '#/components/schemas/Paise'
+        taxRate:
+          type: integer
+          description: 'Basis points: 500 is 5%'
+    LiveTicket:
+      type: object
+      required:
+      - ticket
+      - expiresIn
+      - url
+      properties:
+        ticket:
+          type: string
+        expiresIn:
+          type: integer
+          description: Seconds
+        url:
+          type: string
+          description: Open a WebSocket here within that time
+    Rush:
+      type: object
+      required:
+      - rush
+      properties:
+        rush:
+          type: boolean

@@ -11,27 +11,39 @@ import 'package:platform_mobile/core/session/session.dart';
 import 'support/fake_server.dart';
 
 const quote = {'subtotal': 18000, 'discount': 0, 'tax': 900, 'delivery': 0, 'total': 18900, 'unavailable': <String>[]};
-final tikka = dish('Tikka', price: 14000, variants: [
-  {'id': 'half', 'name': 'Half', 'price': 14000},
-  {'id': 'full', 'name': 'Full', 'price': 24000},
-], groups: [
-  {
-    'id': 'g', 'name': 'Bread', 'minChoices': 1, 'maxChoices': 1,
-    'addons': [
-      {'id': 'naan', 'name': 'Naan', 'price': 4000, 'available': true},
-      {'id': 'roti', 'name': 'Roti', 'price': 0, 'available': false},
-    ],
-  },
-]);
+final tikka = dish(
+  'Tikka',
+  price: 14000,
+  variants: [
+    {'id': 'half', 'name': 'Half', 'price': 14000},
+    {'id': 'full', 'name': 'Full', 'price': 24000},
+  ],
+  groups: [
+    {
+      'id': 'g',
+      'name': 'Bread',
+      'minChoices': 1,
+      'maxChoices': 1,
+      'addons': [
+        {'id': 'naan', 'name': 'Naan', 'price': 4000, 'available': true},
+        {'id': 'roti', 'name': 'Roti', 'price': 0, 'available': false},
+      ],
+    },
+  ],
+);
 
 void main() {
   late FakeServer server;
-  setUp(() => server = FakeServer()
-    ..on('POST /auth/refresh', data: signedIn(job('Spice House', 'Waiter')))
-    ..on('GET /branches', data: [branch])
-    ..on('GET /tables', data: [tableOne])
-    ..on('GET /branches/b1/menu', data: menu([dish('Dal'), tikka, dish('Fish', available: false)]))
-    ..on('POST /orders/quote', data: quote));
+  setUp(
+    () => server = FakeServer()
+      ..on('POST /auth/refresh', data: signedIn(job('Spice House', 'Waiter')))
+      ..on('GET /branches', data: [branch])
+      ..on('GET /tables', data: [tableOne])
+      ..on('GET /branches/b1/menu', data: menu([dish('Dal'), tikka, dish('Fish', available: false)]))
+      ..on('POST /orders/quote', data: quote)
+      ..on('GET /me/notifications', data: <Json>[])
+      ..on('POST /live/tickets', status: 503, code: 'UNAVAILABLE', message: 'Not in this test'),
+  );
 
   Future<void> open(WidgetTester tester, {List<String>? can, List<Json> orders = const []}) async {
     server.on('GET /me', data: can == null ? profile() : profile(can: can));
@@ -48,7 +60,10 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  List<http.Request> sent(String path) => [for (final c in server.calls) if (c.method == 'POST' && c.url.path.endsWith(path)) c];
+  List<http.Request> sent(String path) => [
+    for (final c in server.calls)
+      if (c.method == 'POST' && c.url.path.endsWith(path)) c,
+  ];
   bool enabled(WidgetTester tester, String label) => tester.widget<FilledButton>(find.widgetWithText(FilledButton, label)).onPressed != null;
 
   test('money uses Indian grouping', () {
@@ -80,10 +95,17 @@ void main() {
     final request = sent('/orders').single;
     expect(request.headers['Idempotency-Key'], matches(r'^[0-9a-f]{32}$'));
     expect(server.bodyOf(server.calls.indexOf(request)), {
-      'branchId': 'b1', 'fulfilment': 'DINE_IN', 'tableId': 't1',
+      'branchId': 'b1',
+      'fulfilment': 'DINE_IN',
+      'tableId': 't1',
       'lines': [
         {'menuItemId': 'dal', 'addonIds': <Object?>[], 'quantity': 2, 'instructions': 'Less spicy'},
-        {'menuItemId': 'tikka', 'variantId': 'full', 'addonIds': ['naan'], 'quantity': 1},
+        {
+          'menuItemId': 'tikka',
+          'variantId': 'full',
+          'addonIds': ['naan'],
+          'quantity': 1,
+        },
       ],
     });
     expect(find.text('Tables'), findsOneWidget); // back where the waiter started
@@ -92,7 +114,15 @@ void main() {
   testWidgets('a lost answer is sent again with the same key, a refusal with a new one', (tester) async {
     server
       ..onCall('POST /orders', (_) => throw http.ClientException('lost'))
-      ..on('POST /orders', status: 422, code: 'VALIDATION_FAILED', message: 'Something in your order has just sold out. Please review it.', fields: [{'field': 'lines', 'message': 'Sold out'}])
+      ..on(
+        'POST /orders',
+        status: 422,
+        code: 'VALIDATION_FAILED',
+        message: 'Something in your order has just sold out. Please review it.',
+        fields: [
+          {'field': 'lines', 'message': 'Sold out'},
+        ],
+      )
       ..on('POST /orders', status: 201, data: anOrder());
     await open(tester);
     await tap(tester, 'Takeaway order');
@@ -111,7 +141,13 @@ void main() {
   });
 
   testWidgets('a sold-out dish is named and holds the order back', (tester) async {
-    server.on('POST /orders/quote', data: {...quote, 'unavailable': ['dal']}); // answers queue, so the first quote is fine
+    server.on(
+      'POST /orders/quote',
+      data: {
+        ...quote,
+        'unavailable': ['dal'],
+      },
+    ); // answers queue, so the first quote is fine
     await open(tester);
     await tap(tester, 'Takeaway order');
     await tap(tester, 'Dal');
@@ -126,7 +162,9 @@ void main() {
   });
 
   testWidgets('orders show only the moves the server allows', (tester) async {
-    final waiting = [anOrder(status: 'READY', version: 4, next: ['COMPLETED'])];
+    final waiting = [
+      anOrder(status: 'READY', version: 4, next: ['COMPLETED']),
+    ];
     server.onCall('POST /orders/o1/transitions', (_) {
       waiting.clear();
       return http.Response('{"success":true,"message":"OK","data":null}', 200);
@@ -165,11 +203,22 @@ void main() {
     await tap(tester, 'Dal');
     await tap(tester, 'Review 1 item');
     await tap(tester, 'Send to the kitchen');
-    expect(server.bodyOf(server.calls.indexOf(sent('/lines').single)), {'version': 1, 'lines': [{'menuItemId': 'dal', 'addonIds': <Object?>[], 'quantity': 1}]});
+    expect(server.bodyOf(server.calls.indexOf(sent('/lines').single)), {
+      'version': 1,
+      'lines': [
+        {'menuItemId': 'dal', 'addonIds': <Object?>[], 'quantity': 1},
+      ],
+    });
   });
 
   testWidgets('a chef sees orders but no tables and no way to take an order', (tester) async {
-    await open(tester, can: ['menu.view', 'order.view', 'kitchen.advance'], orders: [anOrder(next: ['ACCEPTED', 'REJECTED'])]);
+    await open(
+      tester,
+      can: ['menu.view', 'order.view', 'kitchen.advance'],
+      orders: [
+        anOrder(next: ['ACCEPTED', 'REJECTED']),
+      ],
+    );
     expect(find.text('Accept'), findsOneWidget);
     expect(find.text('Takeaway order'), findsNothing);
     expect(find.text('Tables'), findsNothing);
@@ -178,7 +227,12 @@ void main() {
 
   testWidgets('guests leaving is recorded, or refused while orders are open', (tester) async {
     server
-      ..on('GET /tables', data: [{...tableOne, 'openSessionId': 's1'}])
+      ..on(
+        'GET /tables',
+        data: [
+          {...tableOne, 'openSessionId': 's1'},
+        ],
+      )
       ..on('POST /tables/t1/clear', status: 409, code: 'CONFLICT', message: 'This table still has open orders. Complete or cancel them first.');
     await open(tester);
     await tester.pump(const Duration(seconds: 5)); // the next round brings the seated table
@@ -212,7 +266,12 @@ void main() {
       tester.view.reset();
       tester.platformDispatcher.clearTextScaleFactorTestValue();
     });
-    await open(tester, orders: [anOrder(next: ['ACCEPTED', 'CANCELLED', 'REJECTED'])]);
+    await open(
+      tester,
+      orders: [
+        anOrder(next: ['ACCEPTED', 'CANCELLED', 'REJECTED']),
+      ],
+    );
     await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
     await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
     await tap(tester, 'Orders');
@@ -227,7 +286,12 @@ void main() {
   });
 
   testWidgets('with no open branch there is nothing to do yet', (tester) async {
-    server.on('GET /branches', data: [{...branch, 'status': 'DRAFT'}]);
+    server.on(
+      'GET /branches',
+      data: [
+        {...branch, 'status': 'DRAFT'},
+      ],
+    );
     server.on('GET /me', data: profile());
     final api = server.api('saved');
     await api.get('/branches'); // uses up the first answer

@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { test as base, expect, type Page } from '@playwright/test';
+import { test as base, expect, type Browser, type Page } from '@playwright/test';
 import { createHmac } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { simpleParser } from 'mailparser';
@@ -101,4 +101,38 @@ export async function wellMade(page: Page) {
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(', ')}`)).toEqual([]);
   expect(await page.evaluate(() => Math.max(document.documentElement.scrollWidth - window.innerWidth, ...[...document.querySelectorAll('dialog[open]')].map((d) => d.scrollWidth - d.clientWidth)))).toBeLessThanOrEqual(0);
+}
+
+export const PASSWORD = 'spices from the coast';
+
+/** An owner with a fresh, approved restaurant, signed in to the portal. */
+export async function openRestaurant(page: Page, browser: Browser, inbox: Inbox) {
+  const [email, name] = [newEmail('owner'), newName('Spice House')];
+  const office = await (await browser.newContext()).newPage();
+  await superAdmin(office, inbox);
+  await office.goto('/super-admin/restaurants/new');
+  await fillRegistration(office, name, email);
+  await office.getByLabel('Mobile number').fill(newPhone());
+  await office.getByRole('button', { name: 'Create and invite the owner' }).click();
+  await expect(office.getByRole('heading', { name })).toBeVisible();
+  await page.goto(await inbox.link(email));
+  await page.getByLabel('Your name').fill('Asha Rao');
+  await page.getByLabel('New password').fill(PASSWORD);
+  await page.getByLabel('Type it again').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Join' }).click();
+  await expect(page.getByRole('heading', { name })).toBeVisible();
+  return { name, office };
+}
+export const go = (page: Page, link: string) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: link, exact: true }).click();
+
+/** A GSTIN with a correct check character, different on every call, for Karnataka (29). */
+export function newGstin(): string {
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const n = ++count;
+  const pan = `${letters[n % 26]}${letters[Math.floor(n / 26) % 26]}CDE${String(1000 + (n % 9000)).padStart(4, '0')}F`;
+  const body = `29${pan}1Z`;
+  const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  let sum = 0;
+  [...body].forEach((c, i) => { const p = chars.indexOf(c) * ((i % 2) + 1); sum += Math.floor(p / 36) + (p % 36); });
+  return body + chars[(36 - (sum % 36)) % 36];
 }

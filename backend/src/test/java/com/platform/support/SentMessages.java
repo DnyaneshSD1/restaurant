@@ -17,6 +17,8 @@ public class SentMessages {
     private record Sent(String to, String text) {}
 
     private final List<Sent> all = new CopyOnWriteArrayList<>();
+    /** The next this many emails fail, as when a mail server is down. */
+    public final java.util.concurrent.atomic.AtomicInteger failNext = new java.util.concurrent.atomic.AtomicInteger();
 
     /** The newest message to this address. Some are sent on another thread, hence the wait. */
     public String last(String to) {
@@ -45,6 +47,7 @@ public class SentMessages {
 
     public void clear() {
         all.clear();
+        failNext.set(0);
     }
 
     private static String find(String pattern, String text) {
@@ -73,6 +76,9 @@ public class SentMessages {
             return new JavaMailSenderImpl() {
                 @Override
                 public void send(SimpleMailMessage message) {
+                    if (sent.failNext.getAndUpdate(n -> Math.max(0, n - 1)) > 0) {
+                        throw new org.springframework.mail.MailSendException("The mail server did not answer");
+                    }
                     sent.all.add(new Sent(message.getTo()[0], message.getSubject() + "\n" + message.getText()));
                 }
             };

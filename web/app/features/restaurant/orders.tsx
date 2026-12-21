@@ -7,6 +7,7 @@ import { ReasonDialog } from '~/components/reason-dialog';
 import { Button, Choice, Dialog, Notice, PageTitle } from '~/components/ui';
 import { api, body, unwrap, type Schemas } from '~/lib/api';
 import { formatMoney, formatTime, when } from '~/lib/format';
+import { usePollWhenOffline } from '~/lib/live';
 import { useCan } from '~/lib/session';
 import { place, statusLook, statusWords, useBranches, type Status } from './shared';
 
@@ -38,8 +39,9 @@ export function Orders() {
 }
 
 function LiveOrders({ branchId }: { branchId?: string }) {
-  // Until live updates arrive in Phase 4, the screen asks again every few seconds.
-  const q = useQuery({ queryKey: ['orders', 'live', branchId ?? ''], refetchInterval: 5_000, queryFn: () => body(api.GET('/orders', { params: { query: { live: true, branchId, limit: 100 } } })) });
+  // Live updates refresh this list; while they are down it asks again every few seconds.
+  const poll = usePollWhenOffline(5_000);
+  const q = useQuery({ queryKey: ['orders', 'live', branchId ?? ''], refetchInterval: poll, queryFn: () => body(api.GET('/orders', { params: { query: { live: true, branchId, limit: 100 } } })) });
   return (
     <QueryView query={q}>{({ data, nextCursor }) => data.length === 0 ? <p className="py-8 text-ink-soft">No open orders. New ones appear here by themselves.</p> : (
       <>

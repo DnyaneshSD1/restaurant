@@ -2192,6 +2192,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The wording of every notification, by code and channel */
+        get: operations["adminListTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/templates/{code}": {
         parameters: {
             query?: never;
@@ -2448,6 +2465,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/live/tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A one-time ticket, valid for 30 seconds, to open the live-update WebSocket. Messages say what changed; fetch it through this API */
+        post: operations["createLiveTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orders/{id}/priority": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Mark an order as a rush, or not */
+        put: operations["setOrderPriority"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/notifications/read-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark all as read */
+        post: operations["readAllNotifications"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2541,6 +2609,23 @@ export interface components {
             invoiceNumber?: string;
             pdfUrl?: string;
             version: number;
+            /** Format: uuid */
+            branchId: string;
+            /** @description Table or order numbers, for people */
+            label: string;
+            lines: components["schemas"]["BillLine"][];
+            discountReason?: string;
+            cancelReason?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            settledAt?: string;
+            /**
+             * @description A tax invoice for a regular GST registration, a bill of supply for the composition scheme, a receipt otherwise
+             * @enum {string}
+             */
+            invoiceKind?: "TAX_INVOICE" | "BILL_OF_SUPPLY" | "RECEIPT";
+            creditNoteNumber?: string;
         };
         /** @description Several orders on one bill is a merge. */
         BillInput: {
@@ -2556,8 +2641,11 @@ export interface components {
         BillShare: {
             lines: components["schemas"]["BillPart"][];
         };
+        /** @description Either parts, each with chosen lines, or ways for equal shares of everything */
         BillSplit: {
-            parts: components["schemas"]["BillShare"][];
+            parts?: components["schemas"]["BillShare"][];
+            ways?: number;
+            version: number;
         };
         Branch: {
             /** Format: uuid */
@@ -2714,6 +2802,7 @@ export interface components {
             amount?: components["schemas"]["Paise"];
             percent?: number;
             reason: string;
+            version: number;
         };
         EmailSignIn: {
             email: string;
@@ -2877,6 +2966,12 @@ export interface components {
             placedAt: string;
             lines: components["schemas"]["OrderLine"][];
             version: number;
+            tableLabel?: string;
+            notes?: string;
+            /** Format: date-time */
+            acceptedAt?: string;
+            /** @description Moves this person may make now */
+            allowedNext?: string[];
         };
         LinesAdd: {
             lines: components["schemas"]["OrderLineInput"][];
@@ -3007,6 +3102,12 @@ export interface components {
             readAt?: string;
             /** Format: date-time */
             createdAt: string;
+            /** @description The template, such as order.ready */
+            kind: string;
+            /** Format: uuid */
+            orderId?: string;
+            /** Format: uuid */
+            branchId?: string;
         };
         /** @description Marks the bill settled. Basic and Pro record no method or history. */
         OfflineSettle: {
@@ -3065,6 +3166,8 @@ export interface components {
             createdAt: string;
             notes?: string;
             statusReason?: string;
+            /** @description 1 is a rush order */
+            priority?: number;
         };
         OrderEvent: {
             seq: number;
@@ -3106,6 +3209,10 @@ export interface components {
             prep: "WAITING" | "PREPARING" | "PREPARED" | "CANCELLED";
             /** Format: uuid */
             menuItemId?: string;
+            /** Format: date-time */
+            prepStartedAt?: string;
+            /** Format: date-time */
+            preparedAt?: string;
         };
         OrderLineInput: {
             /** Format: uuid */
@@ -3306,6 +3413,7 @@ export interface components {
         };
         Reason: {
             reason: string;
+            version?: number;
         };
         Receipt: {
             /** Format: uuid */
@@ -3582,6 +3690,10 @@ export interface components {
             /** Format: uuid */
             openSessionId?: string;
             assignedTo?: string[];
+            /** Format: date-time */
+            billRequestedAt?: string;
+            /** @description True when the person asking is assigned to this table. */
+            readonly mine?: boolean;
         };
         TableAssignment: {
             membershipIds: string[];
@@ -3693,6 +3805,26 @@ export interface components {
         TicketStatus: {
             /** @enum {string} */
             status: "OPEN" | "WAITING" | "RESOLVED";
+        };
+        BillLine: {
+            /** Format: uuid */
+            orderItemId: string;
+            name: string;
+            /** @description Can be a fraction after an equal split */
+            quantity: number;
+            amount: components["schemas"]["Paise"];
+            /** @description Basis points: 500 is 5% */
+            taxRate?: number;
+        };
+        LiveTicket: {
+            ticket: string;
+            /** @description Seconds */
+            expiresIn: number;
+            /** @description Open a WebSocket here within that time */
+            url: string;
+        };
+        Rush: {
+            rush: boolean;
         };
     };
     responses: {
@@ -4566,6 +4698,7 @@ export interface operations {
             query?: {
                 cursor?: components["parameters"]["Cursor"];
                 limit?: components["parameters"]["Limit"];
+                unread?: boolean;
             };
             header?: never;
             path?: never;
@@ -6640,6 +6773,7 @@ export interface operations {
                 cursor?: components["parameters"]["Cursor"];
                 limit?: components["parameters"]["Limit"];
                 branchId?: components["parameters"]["BranchId"];
+                status?: "OPEN" | "SETTLED" | "CANCELLED";
             };
             header?: never;
             path?: never;
@@ -9274,6 +9408,35 @@ export interface operations {
             422: components["responses"]["E422"];
         };
     };
+    adminListTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["Template"][];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+        };
+    };
     adminSetTemplate: {
         parameters: {
             query?: never;
@@ -9796,6 +9959,96 @@ export interface operations {
             404: components["responses"]["E404"];
             409: components["responses"]["E409"];
             422: components["responses"]["E422"];
+        };
+    };
+    createLiveTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["LiveTicket"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            401: components["responses"]["E401"];
+            429: components["responses"]["E429"];
+        };
+    };
+    setOrderPriority: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Rush"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["Order"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            409: components["responses"]["E409"];
+            422: components["responses"]["E422"];
+        };
+    };
+    readAllNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Empty"];
+                };
+            };
+            401: components["responses"]["E401"];
         };
     };
 }

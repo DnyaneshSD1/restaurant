@@ -91,7 +91,15 @@ void main() {
 
   testWidgets('someone with two jobs picks a restaurant', (tester) async {
     server
-      ..on('POST /auth/staff', data: {'next': 'CHOOSE_EXPERIENCE', 'experiences': [job('Aroma', 'Waiter'), job('Biryani Point', 'Chef')], 'accessToken': 'a', 'refreshToken': 'r'})
+      ..on(
+        'POST /auth/staff',
+        data: {
+          'next': 'CHOOSE_EXPERIENCE',
+          'experiences': [job('Aroma', 'Waiter'), job('Biryani Point', 'Chef')],
+          'accessToken': 'a',
+          'refreshToken': 'r',
+        },
+      )
       ..on('POST /auth/experience', data: signedIn(job('Biryani Point', 'Chef', screen: 'KITCHEN')));
     await open(tester, AppKind.staff);
     await tester.enterText(field('Mobile number'), '9876543210');

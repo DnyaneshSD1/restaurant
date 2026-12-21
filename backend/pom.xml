@@ -36,6 +36,7 @@
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-data-redis</artifactId></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-kafka</artifactId></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-mail</artifactId></dependency>
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-websocket</artifactId></dependency>
     <!-- Object storage, photo orientation, QR codes, PDF and CSV. -->
     <dependency><groupId>software.amazon.awssdk</groupId><artifactId>s3</artifactId><version>${aws.version}</version>
       <exclusions>

@@ -7,6 +7,7 @@ import { MenuPicker, useCart } from '~/features/restaurant/menu-picker';
 import { PlaceOrder } from '~/features/restaurant/place-order';
 import { finished, statusLook, statusWords } from '~/features/restaurant/shared';
 import { api, unwrap, type Schemas } from '~/lib/api';
+import { LiveProvider, usePollWhenOffline } from '~/lib/live';
 import { formatMoney } from '~/lib/format';
 import { useMe } from '~/lib/session';
 
@@ -67,7 +68,7 @@ function Table({ visit }: { visit: Schemas['TableSession'] }) {
   return (
     <div className="space-y-8">
       <p className="text-lg font-semibold">{visit.tableLabel ? `You are at table ${visit.tableLabel}` : 'Order to take away'}</p>
-      {ids.map((id) => <MyOrder key={id} id={id} />)}
+      {ids.length > 0 && <LiveProvider>{ids.map((id) => <MyOrder key={id} id={id} />)}</LiveProvider>}
       <MenuPicker menu={visit.menu} cart={cart} />
       {/* Stays at the bottom of the screen until the cart itself comes into view. */}
       {count > 0 && <a href="#cart" className="sticky bottom-4 mx-auto flex min-h-14 max-w-md items-center justify-center rounded-control bg-ink font-semibold text-bg">Review {count} {count === 1 ? 'item' : 'items'}</a>}
@@ -81,7 +82,9 @@ function Table({ visit }: { visit: Schemas['TableSession'] }) {
 }
 
 function MyOrder({ id }: { id: string }) {
-  const q = useQuery({ queryKey: ['my-order', id], queryFn: () => unwrap(api.GET('/orders/{id}', { params: { path: { id } } })), refetchInterval: (query) => (query.state.data && finished.includes(query.state.data.status) ? false : 5_000) });
+  // Live updates tell the guest when the kitchen moves; without them it asks every few seconds.
+  const poll = usePollWhenOffline(5_000);
+  const q = useQuery({ queryKey: ['orders', 'mine', id], queryFn: () => unwrap(api.GET('/orders/{id}', { params: { path: { id } } })), refetchInterval: (query) => (query.state.data && finished.includes(query.state.data.status) ? false : poll) });
   const cancel = useMutation({ mutationFn: (version: number) => unwrap(api.POST('/orders/{id}/transitions', { params: { path: { id } }, body: { to: 'CANCELLED', version } })), onSettled: () => q.refetch() });
   return (
     <QueryView query={q}>{(o) => (

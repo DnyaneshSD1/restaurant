@@ -1,5 +1,9 @@
 package com.platform.notification;
 
+import com.platform.common.security.Sealer;
+import java.util.UUID;
+import tools.jackson.databind.ObjectMapper;
+
 import com.platform.common.web.ApiException;
 import com.platform.common.web.ErrorCode;
 import java.util.Map;
@@ -8,7 +12,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.mail.MailException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
@@ -26,8 +29,13 @@ public class Messages {
     private final String from;
     private final String origin;
 
-    Messages(JdbcClient jdbc, JavaMailSender mail, ObjectProvider<SmsGateway> sms,
+    private final Sealer sealer;
+    private final ObjectMapper json;
+
+    Messages(JdbcClient jdbc, JavaMailSender mail, ObjectProvider<SmsGateway> sms, Sealer sealer, ObjectMapper json,
              @Value("${platform.mail-from}") String from, @Value("${platform.public-origin}") String origin) {
+        this.sealer = sealer;
+        this.json = json;
         this.jdbc = jdbc;
         this.mail = mail;
         this.sms = sms;
@@ -50,19 +58,42 @@ public class Messages {
         gateway.send(phone, fill(load(template, "SMS").body(), values));
     }
 
-    /** A failure is logged, not thrown: the change behind it is already saved, and each link can be requested again. */
+    /** Never throws: the change behind it is saved. If sending fails, the message waits, sealed, and is tried again. */
     public void email(String template, String to, Map<String, String> values) {
+        later("EMAIL", template, to, values);
+    }
+
+    /** For links sent by text message. A sign-in code uses {@link #sms}, because its reader is waiting for it now. */
+    public void smsLink(String template, String phone, Map<String, String> values) {
+        later("SMS", template, phone, values);
+    }
+
+    private void later(String channel, String template, String to, Map<String, String> values) {
+        try {
+            deliver(channel, template, to, values);
+        } catch (RuntimeException e) {
+            log.warn("Could not send {} {} now; it will be tried again: {}", channel, template, e.toString());
+            try {
+                jdbc.sql("SELECT queue_message(?, ?, ?, ?)").param(channel).param(to).param(template).param(sealer.seal(json.writeValueAsBytes(values))).query(UUID.class).single();
+            } catch (RuntimeException stored) {
+                log.error("Could not keep {} {} for a retry", channel, template, stored);
+            }
+        }
+    }
+
+    /** Sends now or throws. */
+    void deliver(String channel, String template, String to, Map<String, String> values) {
+        if ("SMS".equals(channel)) {
+            sms(template, to, values);
+            return;
+        }
         Template t = load(template, "EMAIL");
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(from);
         message.setTo(to);
         message.setSubject(fill(t.subject(), values).replaceAll("[\\r\\n]+", " "));
         message.setText(fill(t.body(), values));
-        try {
-            mail.send(message);
-        } catch (MailException e) {
-            log.error("Could not send email {}", template, e);
-        }
+        mail.send(message);
     }
 
     private Template load(String code, String channel) {
@@ -70,7 +101,7 @@ public class Messages {
                 .param(code).param(channel).query(Template.class).single();
     }
 
-    private static String fill(String text, Map<String, String> values) {
+    static String fill(String text, Map<String, String> values) {
         String result = text;
         for (Map.Entry<String, String> v : values.entrySet()) {
             result = result.replace("{" + v.getKey() + "}", v.getValue());

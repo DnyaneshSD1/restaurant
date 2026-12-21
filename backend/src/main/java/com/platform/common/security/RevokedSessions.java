@@ -26,7 +26,7 @@ public class RevokedSessions {
     }
 
     /** If Redis is down, tokens still work until they expire, so restaurants keep trading. */
-    boolean contains(UUID sessionId) {
+    public boolean contains(UUID sessionId) {
         try {
             return Boolean.TRUE.equals(redis.hasKey("revoked:" + sessionId));
         } catch (DataAccessException e) {

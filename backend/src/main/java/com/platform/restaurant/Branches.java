@@ -37,7 +37,7 @@ public class Branches {
                  @Pattern(regexp = "DRAFT|OPEN|PAUSED|CLOSED") String status, @Valid @Size(max = 21) List<Hours> hours) {}
 
     /** What an order needs to know about its branch. */
-    public record Trading(UUID id, String name, String status, ZoneId zone, String taxScheme) {
+    public record Trading(UUID id, String name, String status, ZoneId zone, String taxScheme, UUID taxRegistrationId) {
         public void requireOpen() {
             if (!"OPEN".equals(status)) {
                 throw ApiException.field("branchId", name + " is not taking orders now.");
@@ -47,8 +47,18 @@ public class Branches {
 
     /** Inside the caller's tenant transaction. */
     public Trading trading(JdbcClient jdbc, UUID branchId) {
-        return jdbc.sql("SELECT b.id, b.name, b.status, b.timezone, coalesce(t.scheme, 'UNREGISTERED') FROM branch b LEFT JOIN tax_registration t ON t.tenant_id = b.tenant_id AND t.id = b.tax_registration_id WHERE b.id = ?")
-                .param(branchId).query((r, n) -> new Trading(r.getObject(1, UUID.class), r.getString(2), r.getString(3), ZoneId.of(r.getString(4)), r.getString(5))).optional().orElseThrow(ApiException::notFound);
+        return jdbc.sql("SELECT b.id, b.name, b.status, b.timezone, coalesce(t.scheme, 'UNREGISTERED'), b.tax_registration_id FROM branch b LEFT JOIN tax_registration t ON t.tenant_id = b.tenant_id AND t.id = b.tax_registration_id WHERE b.id = ?")
+                .param(branchId).query((r, n) -> new Trading(r.getObject(1, UUID.class), r.getString(2), r.getString(3), ZoneId.of(r.getString(4)), r.getString(5), r.getObject(6, UUID.class))).optional().orElseThrow(ApiException::notFound);
+    }
+
+    /** Who sells, as an invoice must say. */
+    public record Seller(String restaurant, String legalName, String gstin, String scheme, String stateCode, String address, String fssai) {}
+
+    public Seller seller(JdbcClient jdbc, UUID branchId, UUID registrationId) {
+        return jdbc.sql("""
+                SELECT t.name AS restaurant, r.legal_name, r.gstin, r.scheme, b.state_code, concat_ws(', ', b.line1, b.line2, b.city, b.pin_code) AS address, b.fssai_licence AS fssai
+                  FROM branch b JOIN tenant t ON t.id = b.tenant_id JOIN tax_registration r ON r.tenant_id = b.tenant_id AND r.id = ?
+                 WHERE b.id = ?""").param(registrationId).param(branchId).query(Seller.class).single();
     }
 
     /** The first branch, still a draft: opening it, and paying for it, comes with the setup steps in the portal. */

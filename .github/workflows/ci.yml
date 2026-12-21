@@ -1,6 +1,6 @@
 name: CI
 on:
-  push: { branches: [main] }
+  push: { branches: [master] }
   pull_request:
 permissions: { contents: read }
 env: { OWNER_PASSWORD: owner, APP_PASSWORD: app, RELAY_PASSWORD: relay, ADMIN_PASSWORD: admin } # throwaway test servers only
@@ -81,6 +81,10 @@ jobs:
       redis:
         image: redis:7-alpine
         ports: ["6379:6379"]
+      # Live updates travel outbox -> Kafka -> WebSocket; the image's defaults are one node on localhost:9092.
+      kafka:
+        image: apache/kafka:4.0.0
+        ports: ["9092:9092"]
     env: { PGHOST: localhost }
     steps:
       - uses: actions/checkout@v4

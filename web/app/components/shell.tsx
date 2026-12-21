@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { NavLink, useNavigate } from 'react-router';
 import { api, body } from '~/lib/api';
 import type { Me } from '~/lib/session';
+import { NotificationBell } from './notification-bell';
 
 export function SignOut() {
   const queries = useQueryClient();
@@ -17,11 +18,11 @@ export function SignOut() {
 }
 
 /** Sidebar on wide screens, a scrolling row of links on phones. */
-export function Shell({ me, name, links, children }: { me: Me; name: string; links: [string, string][]; children: ReactNode }) {
+export function Shell({ me, name, links, bell, children }: { me: Me; name: string; links: [string, string][]; bell?: boolean; children: ReactNode }) {
   return (
     <div className="lg:grid lg:min-h-dvh lg:grid-cols-[15rem_minmax(0,1fr)]">
       <header className="border-b border-line bg-surface px-3 py-3 lg:flex lg:flex-col lg:border-b-0 lg:border-r lg:py-6">
-        <p className="px-3 text-lg font-bold">{name}</p>
+        <div className="flex items-center justify-between gap-2 px-3"><p className="text-lg font-bold">{name}</p>{bell && <NotificationBell />}</div>
         <nav aria-label="Main" className="mt-2 flex gap-1 overflow-x-auto lg:mt-6 lg:flex-col">
           {[...links, ['/account', 'My account'] as [string, string]].map(([to, label]) => (
             <NavLink key={to} to={to} className={({ isActive }) => `flex min-h-12 shrink-0 items-center rounded-control px-3 font-semibold ${isActive ? 'bg-accent text-on-accent' : ''}`}>{label}</NavLink>
@@ -36,9 +37,9 @@ export function Shell({ me, name, links, children }: { me: Me; name: string; lin
     </div>
   );
 }
-export const platformLinks: [string, string][] = [['/super-admin/dashboard', 'Overview'], ['/super-admin/registrations', 'Registrations'], ['/super-admin/restaurants', 'Restaurants'], ['/super-admin/support', 'Support'], ['/super-admin/audit-log', 'Audit log'], ['/super-admin/settings', 'Settings']];
+export const platformLinks: [string, string][] = [['/super-admin/dashboard', 'Overview'], ['/super-admin/registrations', 'Registrations'], ['/super-admin/restaurants', 'Restaurants'], ['/super-admin/support', 'Support'], ['/super-admin/audit-log', 'Audit log'], ['/super-admin/messages', 'Messages'], ['/super-admin/settings', 'Settings']];
 /** Links people cannot use are left out. The API checks every call in any case. */
 export const portalLinks = (me: Me): [string, string][] => ([
-  ['/restaurant/dashboard', 'Overview', 'restaurant.manage'], ['/restaurant/orders', 'Orders', 'order.view'], ['/restaurant/tables', 'Tables and QR', 'table.view'], ['/restaurant/menu', 'Menu', 'menu.manage'],
+  ['/restaurant/dashboard', 'Overview', 'restaurant.manage'], ['/restaurant/floor', 'Floor', 'bill.request'], ['/restaurant/kitchen', 'Kitchen', 'kitchen.view'], ['/restaurant/billing', 'Billing', 'bill.view'], ['/restaurant/orders', 'Orders', 'order.view'], ['/restaurant/tables', 'Tables and QR', 'table.view'], ['/restaurant/menu', 'Menu', 'menu.manage'],
   ['/restaurant/employees', 'Employees', 'member.view'], ['/restaurant/branches', 'Branches', 'branch.manage'], ['/restaurant/settings', 'Settings', 'restaurant.manage'], ['/restaurant/audit-log', 'Audit log', 'audit.view'], ['/restaurant/support', 'Support', 'restaurant.manage'],
 ] as const).filter(([to, , needs]) => me.permissions.includes(needs) || (to === '/restaurant/dashboard' && me.experience.homeScreen === 'PORTAL')).map(([to, label]) => [to, label]);

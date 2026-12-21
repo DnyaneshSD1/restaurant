@@ -30,6 +30,7 @@ flowchart LR
   authentication --> user
   authentication --> notification
   billing --> order
+  billing --> table
   billing --> restaurant
   billing --> subscription
   billing --> employee
@@ -72,6 +73,7 @@ flowchart LR
   restaurant --> tenant
   restaurant --> subscription
   subscription --> tenant
+  superadmin --> notification
   superadmin --> subscription
   superadmin --> tenant
   supplier --> inventory
@@ -87,6 +89,42 @@ flowchart LR
 Two modules sit on top of the rest: `onboarding` (registering and approving restaurants) and `superadmin` (the portal). Sign-in does not know about jobs: `employee` supplies them through the `StaffExperiences` interface.
 
 `table` asks "are orders still open at this table?" through its own `OpenOrders` interface, which `order` answers, so neither needs to know how the other stores its data.
+
+The kitchen display lives in `order` for now (`KitchenController`), because a ticket is an order seen by the cook. The empty `kitchen` module is kept for kitchen stations, which come later.
+
+## Live updates and notices
+
+```mermaid
+flowchart LR
+  API -->|same transaction| Outbox[(outbox_event)]
+  Outbox --> Relay --> K[Kafka: order.events, billing.events]
+  K -->|group live| Hub[EventConsumers]
+  K -->|group notices| Notices
+  Hub -->|Redis channel live| S1[API server 1] & S2[API server 2]
+  S1 & S2 -->|WebSocket /api/v1/live| Screens[Kitchen, floor, till, guest]
+  Notices -->|in-app rows| PG[(notification)]
+  Notices -->|push to the person| S1
+```
+
+- A screen first asks `POST /api/v1/live/tickets` for a ticket that works once, within 30 seconds, and opens `wss://…/api/v1/live?ticket=…`. The session cookie or token never goes into a URL.
+- Messages only say what changed (`type`, `event`, `orderId` or `billId`, `branchId`, `status`). Screens then ask the API again, so every rule and permission still applies.
+- Who hears a message is decided on the server: staff at that restaurant and branch with the right permission, and the guest whose order it is.
+- The server pings every 15 seconds, closes each connection after 10 minutes (code 4000) to check the session again, and at once when the session ends (4401). Clients reconnect with a growing delay. While disconnected, screens ask every few seconds; while connected, once a minute as a safety net.
+- Each Kafka message is handled once per consumer group (`consumed_event`), so a repeated message makes no second notice.
+- Who is told is worked out when the event is saved, in the order module: a guest's new order goes to the waiters of that table, or else to everyone at the branch who may confirm orders; ready food goes to the person who took the order and the table's waiters; a bill request goes to the till.
+
+## Bills
+
+- A bill holds orders of one table visit, or one takeaway or delivery order. On Basic a bill holds one order; joining several is Pro (`billing.split`), as is splitting.
+- A discount is taken before tax and shared across dishes by value, with leftover paise going to the largest shares. GST is then worked out once per rate, with CGST and SGST always equal, and the total is rounded to the rupee.
+- Marking a bill paid issues the invoice. Numbers have no gaps: one series per GST registration, financial year and kind (`INV2627-1` tax invoice, `BOS2627-1` bill of supply on the composition scheme, `RCT2627-1` receipt when unregistered), taken under a row lock.
+- A paid bill is never changed. Cancelling it issues a full credit note (`CN2627-1`) and the orders are owed again.
+- In Phase 4 every plan marks a bill paid only: the money is taken outside the app. Taking payments, refunds and the cash register are Phase 6.
+- The receipt is an 80 mm PDF with an embedded Noto Sans font, so ₹ and Indian names print.
+
+## Messages that must arrive
+
+Emails and invitation texts are sent at once. If sending fails, the message is sealed (AES-GCM, a key derived from `DATA_KEY`) and queued; `MessageSender` tries again after 30 seconds, doubling each time, up to 6 tries. Once sent or given up, the address and the sealed copy are deleted. Sign-in codes are never queued: a late code is useless.
 
 ## Reading and writing data
 

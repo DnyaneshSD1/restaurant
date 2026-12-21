@@ -63,7 +63,14 @@ void main() {
   });
 
   test('field messages and the plan to upgrade to are kept', () async {
-    server.on('POST /x', status: 422, code: 'VALIDATION_FAILED', fields: [{'field': 'phone', 'message': 'Wrong'}]);
+    server.on(
+      'POST /x',
+      status: 422,
+      code: 'VALIDATION_FAILED',
+      fields: [
+        {'field': 'phone', 'message': 'Wrong'},
+      ],
+    );
     await expectLater(server.api().post('/x'), throwsA(isA<ApiException>().having((e) => e.fields, 'fields', {'phone': 'Wrong'})));
   });
 

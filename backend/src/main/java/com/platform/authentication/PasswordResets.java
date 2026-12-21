@@ -47,7 +47,7 @@ public class PasswordResets {
         if (user.email() != null) {
             messages.email("auth.reset", user.email(), link);
         } else {
-            messages.sms("auth.reset", user.phone(), link);
+            messages.smsLink("auth.reset", user.phone(), link);
         }
     }
 

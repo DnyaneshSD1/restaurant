@@ -15,7 +15,10 @@ import 'features/work/work_screen.dart';
 
 void runPlatformApp(AppKind app) {
   WidgetsFlutterBinding.ensureInitialized();
-  final session = Session(app: app, api: ApiClient(origin: apiOrigin, client: http.Client(), tokens: const SecureTokenStore()));
+  final session = Session(
+    app: app,
+    api: ApiClient(origin: apiOrigin, client: http.Client(), tokens: const SecureTokenStore()),
+  );
   unawaited(session.resume());
   runApp(PlatformApp(session: session));
 }
@@ -28,24 +31,29 @@ class PlatformApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-        title: session.app == AppKind.staff ? 'Restaurant staff' : 'Restaurant',
-        theme: appTheme(Brightness.light),
-        darkTheme: appTheme(Brightness.dark),
-        home: ListenableBuilder(
-          listenable: session,
-          builder: (context, _) => switch (session.state) {
-            Starting() => const Scaffold(body: Center(child: CircularProgressIndicator(semanticsLabel: 'Starting'))),
-            Unreachable() => SignInPage(title: 'No connection', children: [
-                const Text('You are still signed in, but we cannot reach the server.'),
-                FilledButton(onPressed: session.resume, child: const Text('Try again')),
-                TextButton(onPressed: session.signOut, child: const Text('Sign out')),
-              ]),
-            SignedOut() => SignInScreen(session: session),
-            NeedsSecondStep(:final challengeId) => SecondStepScreen(session: session, challengeId: challengeId),
-            Choosing(:final places) => ChooseScreen(session: session, places: places),
-            SignedIn(:final place) when session.app == AppKind.staff && place.homeScreen != 'DELIVERY' => WorkScreen(key: ValueKey(place.tenantId), session: session, place: place),
-            SignedIn(:final place) => HomeScreen(session: session, place: place),
-          },
+    title: session.app == AppKind.staff ? 'Restaurant staff' : 'Restaurant',
+    theme: appTheme(Brightness.light),
+    darkTheme: appTheme(Brightness.dark),
+    home: ListenableBuilder(
+      listenable: session,
+      builder: (context, _) => switch (session.state) {
+        Starting() => const Scaffold(
+          body: Center(child: CircularProgressIndicator(semanticsLabel: 'Starting')),
         ),
-      );
+        Unreachable() => SignInPage(
+          title: 'No connection',
+          children: [
+            const Text('You are still signed in, but we cannot reach the server.'),
+            FilledButton(onPressed: session.resume, child: const Text('Try again')),
+            TextButton(onPressed: session.signOut, child: const Text('Sign out')),
+          ],
+        ),
+        SignedOut() => SignInScreen(session: session),
+        NeedsSecondStep(:final challengeId) => SecondStepScreen(session: session, challengeId: challengeId),
+        Choosing(:final places) => ChooseScreen(session: session, places: places),
+        SignedIn(:final place) when session.app == AppKind.staff && place.homeScreen != 'DELIVERY' => WorkScreen(key: ValueKey(place.tenantId), session: session, place: place),
+        SignedIn(:final place) => HomeScreen(session: session, place: place),
+      },
+    ),
+  );
 }

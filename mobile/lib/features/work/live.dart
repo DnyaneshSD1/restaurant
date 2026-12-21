@@ -3,16 +3,26 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/live/live_updates.dart';
 import '../../core/theme/tokens.dart';
 
-/// Loads something and, with [every], keeps it fresh while the app is open. A lost connection keeps the last
-/// answer on screen and says so. Live updates replace the repeated asking in Phase 4.
+/// Gives the screens below it the app's one live connection.
+class LiveScope extends InheritedNotifier<LiveUpdates> {
+  const LiveScope({super.key, required LiveUpdates updates, required super.child}) : super(notifier: updates);
+
+  static LiveUpdates? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<LiveScope>()?.notifier;
+}
+
+/// Loads something and keeps it fresh while the app is open. With a [LiveScope] above it, it loads again when a
+/// message passes [refreshOn]; [every] is how often it asks while live updates are down, and once a minute as a
+/// safety net while they arrive. A lost connection keeps the last answer on screen and says so.
 class Live<T> extends StatefulWidget {
-  const Live({super.key, required this.load, required this.builder, this.every});
+  const Live({super.key, required this.load, required this.builder, this.every, this.refreshOn});
 
   final Future<T> Function() load;
   final Widget Function(BuildContext context, T data, Future<void> Function() reload) builder;
   final Duration? every;
+  final bool Function(LiveMessage message)? refreshOn;
 
   @override
   State<Live<T>> createState() => _LiveState<T>();
@@ -23,18 +33,44 @@ class _LiveState<T> extends State<Live<T>> with WidgetsBindingObserver {
   ApiException? _problem;
   Timer? _timer;
   int _asked = 0;
+  LiveUpdates? _updates;
+  StreamSubscription<LiveMessage>? _listening;
+  bool? _wasConnected;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     unawaited(_load());
-    _schedule();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final updates = LiveScope.maybeOf(context);
+    if (updates != _updates) {
+      unawaited(_listening?.cancel());
+      _updates = updates;
+      _listening = updates?.messages.listen((m) {
+        if (widget.refreshOn?.call(m) ?? false) unawaited(_load());
+      });
+    }
+    final connected = updates?.connected ?? false;
+    // Back online: whatever happened meanwhile is fetched now.
+    if (_wasConnected == false && connected) unawaited(_load());
+    if (_wasConnected != connected) {
+      _wasConnected = connected;
+      _schedule();
+    }
   }
 
   void _schedule() {
     _timer?.cancel();
-    if (widget.every case final Duration every) _timer = Timer.periodic(every, (_) => unawaited(_load()));
+    if (widget.every case final Duration every) {
+      final connected = (_updates?.connected ?? false) && widget.refreshOn != null;
+      final wait = connected && every < const Duration(minutes: 1) ? const Duration(minutes: 1) : every;
+      _timer = Timer.periodic(wait, (_) => unawaited(_load()));
+    }
   }
 
   @override
@@ -52,6 +88,7 @@ class _LiveState<T> extends State<Live<T>> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    unawaited(_listening?.cancel());
     super.dispose();
   }
 
@@ -81,23 +118,32 @@ class _LiveState<T> extends State<Live<T>> with WidgetsBindingObserver {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(Tokens.spaceLg),
-          child: Column(mainAxisSize: MainAxisSize.min, spacing: Tokens.spaceMd, children: [Text(problem.message, textAlign: TextAlign.center), FilledButton(onPressed: _load, child: const Text('Try again'))]),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: Tokens.spaceMd,
+            children: [
+              Text(problem.message, textAlign: TextAlign.center),
+              FilledButton(onPressed: _load, child: const Text('Try again')),
+            ],
+          ),
         ),
       );
     }
-    return Column(children: [
-      if (problem != null)
-        Semantics(
-          liveRegion: true,
-          child: Container(
-            width: double.infinity,
-            color: Theme.of(context).colorScheme.error,
-            padding: const EdgeInsets.symmetric(horizontal: Tokens.spaceMd, vertical: Tokens.spaceSm),
-            child: Text(problem.isOffline ? 'No connection. This may be out of date.' : problem.message, style: TextStyle(color: Theme.of(context).colorScheme.onError)),
+    return Column(
+      children: [
+        if (problem != null)
+          Semantics(
+            liveRegion: true,
+            child: Container(
+              width: double.infinity,
+              color: Theme.of(context).colorScheme.error,
+              padding: const EdgeInsets.symmetric(horizontal: Tokens.spaceMd, vertical: Tokens.spaceSm),
+              child: Text(problem.isOffline ? 'No connection. This may be out of date.' : problem.message, style: TextStyle(color: Theme.of(context).colorScheme.onError)),
+            ),
           ),
-        ),
-      Expanded(child: widget.builder(context, data, _load)),
-    ]);
+        Expanded(child: widget.builder(context, data, _load)),
+      ],
+    );
   }
 }
 

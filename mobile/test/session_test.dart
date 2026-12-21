@@ -36,7 +36,15 @@ void main() {
 
   test('the customer app goes straight to ordering for someone who also has a job', () async {
     server
-      ..on('POST /auth/codes/verify', data: {'next': 'CHOOSE_EXPERIENCE', 'experiences': [job('Spice House', 'Waiter'), customerPlace], 'accessToken': 'a', 'refreshToken': 'r'})
+      ..on(
+        'POST /auth/codes/verify',
+        data: {
+          'next': 'CHOOSE_EXPERIENCE',
+          'experiences': [job('Spice House', 'Waiter'), customerPlace],
+          'accessToken': 'a',
+          'refreshToken': 'r',
+        },
+      )
       ..on('POST /auth/experience', data: signedIn(customerPlace));
     final session = server.session(AppKind.customer);
     await session.verifyCode('+919876543210', '123456');
@@ -45,7 +53,15 @@ void main() {
   });
 
   test('the staff app asks only when there are two jobs', () async {
-    server.on('POST /auth/staff', data: {'next': 'CHOOSE_EXPERIENCE', 'experiences': [job('Aroma', 'Waiter'), job('Biryani Point', 'Chef')], 'accessToken': 'a', 'refreshToken': 'r'});
+    server.on(
+      'POST /auth/staff',
+      data: {
+        'next': 'CHOOSE_EXPERIENCE',
+        'experiences': [job('Aroma', 'Waiter'), job('Biryani Point', 'Chef')],
+        'accessToken': 'a',
+        'refreshToken': 'r',
+      },
+    );
     final session = server.session(AppKind.staff);
     await session.signInStaff('+919876543210', 'secret');
     expect((session.state as Choosing).places.map((p) => p.restaurantName), ['Aroma', 'Biryani Point']);
