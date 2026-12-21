@@ -10,17 +10,31 @@ import org.springframework.beans.factory.annotation.Autowired;
 class MessageRetryTest extends IntegrationTest {
     @Autowired MessageSender sender;
 
+    /** Reset emails go out on a background thread, so the failed one is queued a moment after the reply. */
+    private String queuedFor(String email) throws InterruptedException {
+        long end = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+        while (System.nanoTime() < end) {
+            java.util.Optional<String> id = owner.sql("SELECT id::text FROM notification WHERE address = ? AND status = 'QUEUED'").param(email).query(String.class).optional();
+            if (id.isPresent()) {
+                return id.get();
+            }
+            Thread.sleep(50);
+        }
+        throw new AssertionError("No message was queued for " + email);
+    }
+
     private void due() {
         owner.sql("UPDATE notification SET next_attempt_at = now() WHERE status = 'QUEUED' AND channel IN ('EMAIL','SMS')").update();
     }
 
     @Test
-    void anEmailThatFailsIsSealedAndSentLater() {
+    void anEmailThatFailsIsSealedAndSentLater() throws Exception {
         Person p = newPerson();
         sent.failNext.set(1);
         browser().post("/auth/password-reset", Map.of("email", p.email())).ok();
+        String id = queuedFor(p.email());
         assertThat(sent.nothingTo(p.email())).isTrue();
-        byte[] sealed = owner.sql("SELECT sealed FROM notification WHERE address = ? AND status = 'QUEUED'").param(p.email()).query(byte[].class).single();
+        byte[] sealed = owner.sql("SELECT sealed FROM notification WHERE id = ?::uuid").param(id).query(byte[].class).single();
         assertThat(new String(sealed, java.nio.charset.StandardCharsets.ISO_8859_1)).doesNotContain("reset-password");
         sender.sendDue(); // not due for 30 seconds yet
         assertThat(sent.nothingTo(p.email())).isTrue();
@@ -31,11 +45,11 @@ class MessageRetryTest extends IntegrationTest {
     }
 
     @Test
-    void afterSixTriesAMessageIsGivenUpAndForgotten() {
+    void afterSixTriesAMessageIsGivenUpAndForgotten() throws Exception {
         Person p = newPerson();
         sent.failNext.set(100);
         browser().post("/auth/password-reset", Map.of("email", p.email())).ok();
-        String id = owner.sql("SELECT id::text FROM notification WHERE address = ?").param(p.email()).query(String.class).single();
+        String id = queuedFor(p.email());
         for (int i = 0; i < 6; i++) {
             due();
             sender.sendDue();
