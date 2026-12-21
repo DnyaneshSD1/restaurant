@@ -68,7 +68,7 @@ public class Sessions {
 
     String access(UUID id, UUID userId, Actor.Kind kind, Experience e) {
         return tokens.issue(new Actor(userId, id, kind, e == null ? null : e.tenantId(), e == null ? null : e.restaurantName(), e == null ? null : e.role(),
-                e == null ? null : e.homeScreen(), e == null ? Set.of() : e.permissions(), e == null ? Set.of() : e.branchIds()));
+                e == null ? null : e.homeScreen(), e == null ? Set.of() : e.permissions(), e != null && e.allBranches(), e == null ? Set.of() : e.branchIds()));
     }
 
     /**
@@ -126,6 +126,11 @@ public class Sessions {
 
     public void endAll(UUID userId, String reason) {
         revoke("user_id = :a AND :b::text IS NULL", userId, null, reason);
+    }
+
+    /** For someone whose job at one restaurant ended. Their other sessions go on. */
+    public void endAtRestaurant(UUID userId, UUID tenantId) {
+        revoke("user_id = :a AND active_tenant_id = :b", userId, tenantId, "JOB_CHANGED");
     }
 
     private int revoke(String where, Object a, Object b, String reason) {

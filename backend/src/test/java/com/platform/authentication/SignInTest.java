@@ -52,6 +52,13 @@ class SignInTest extends IntegrationTest {
     }
 
     @Test
+    void aFullRestaurantOnOneWifiCanSignIn() {
+        for (int i = 0; i < 70; i++) {
+            withCode(browser(), newPhone()).ok();
+        }
+    }
+
+    @Test
     void onlyIndianMobileNumbersAreAccepted() {
         browser().post("/auth/codes", Map.of("phone", "+14155550100", "purpose", "SIGN_IN")).refused(422, "VALIDATION_FAILED").is("$.fields[0].field", "phone");
     }

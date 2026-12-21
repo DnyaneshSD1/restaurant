@@ -97,7 +97,8 @@ export async function fillRegistration(page: Page, name: string, email: string) 
 
 /** Automatic accessibility check, and no sideways scrolling. */
 export async function wellMade(page: Page) {
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${Date.now()}-${page.viewportSize()?.width}.png` });
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(', ')}`)).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  expect(await page.evaluate(() => Math.max(document.documentElement.scrollWidth - window.innerWidth, ...[...document.querySelectorAll('dialog[open]')].map((d) => d.scrollWidth - d.clientWidth)))).toBeLessThanOrEqual(0);
 }

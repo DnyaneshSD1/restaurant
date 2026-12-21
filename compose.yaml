@@ -67,6 +67,8 @@ services:
       REDIS_URL: redis://redis:6379
       KAFKA_SERVERS: kafka:29092
       SMTP_HOST: mail
+      STORAGE_ENDPOINT: http://storage:9090
+      MEDIA_ORIGIN: http://localhost:9090/platform-media # as the browser reaches it
       PUBLIC_ORIGIN: http://localhost:8000
       OWNER_PASSWORD: ${OWNER_PASSWORD}
       APP_PASSWORD: ${APP_PASSWORD}

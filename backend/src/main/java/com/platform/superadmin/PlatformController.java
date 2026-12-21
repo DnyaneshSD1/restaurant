@@ -43,6 +43,8 @@ class PlatformController {
 
     record FlagInput(@NotNull Boolean enabled, @NotNull @Min(0) @Max(100) Integer rolloutPercent) {}
 
+    record TicketStatus(@NotNull @Pattern(regexp = "OPEN|WAITING|RESOLVED") String status) {}
+
     record SettingInput(@NotNull JsonNode value) {}
 
     private final Platform platform;
@@ -66,6 +68,11 @@ class PlatformController {
         return ApiResponse.ok("Saved", platform.setStatus(id, Tenants.Status.valueOf(body.status()), body.reason().strip(), Actor.current().userId()));
     }
 
+    @GetMapping("/restaurants/{id}/entitlements")
+    ApiResponse<Entitlements.All> entitlements(@PathVariable UUID id) {
+        return ApiResponse.ok("OK", platform.entitlements(id));
+    }
+
     @PutMapping("/restaurants/{id}/entitlements")
     ApiResponse<Entitlements.All> override(@PathVariable UUID id, @Valid @RequestBody OverrideInput b) {
         return ApiResponse.ok("Saved", platform.override(id, new Platform.Override(b.feature(), b.granted(), b.monthlyLimit(), b.reason().strip(), b.expiresAt()), Actor.current().userId()));
@@ -80,6 +87,16 @@ class PlatformController {
     @GetMapping("/audit-log")
     ApiResponse<List<AuditReader.Row>> audit(@RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) {
         return platform.audit(cursor, Cursor.limit(limit));
+    }
+
+    @GetMapping("/support-tickets")
+    ApiResponse<List<Platform.Ticket>> tickets(@RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) {
+        return platform.tickets(Cursor.parse(cursor, Cursor.NEWEST), Cursor.limit(limit));
+    }
+
+    @PostMapping("/support-tickets/{id}/status")
+    ApiResponse<Platform.Ticket> ticketStatus(@PathVariable UUID id, @Valid @RequestBody TicketStatus body) {
+        return ApiResponse.ok("Saved", platform.setTicketStatus(id, body.status(), Actor.current().userId()));
     }
 
     @GetMapping("/feature-flags")

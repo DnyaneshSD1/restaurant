@@ -2,11 +2,11 @@
 openapi: 3.1.0
 info:
   title: Restaurant platform API
-  version: 1.0.0-phase2
+  version: 1.0.0-phase3
   license:
     name: Proprietary
     identifier: LicenseRef-Proprietary
-  description: "The agreed contract for all ten phases. `x-phase` says when an operation is built; Phase 2 is the\
+  description: "The agreed contract for all ten phases. `x-phase` says when an operation is built; Phase 3 is the\
     \ current phase.\n\nThe active restaurant always comes from the access token, never from a path, header or body.\
     \ `x-access` is a permission code from the `permission` table, or who may call it: public, signed (verified\
     \ signature), user (anyone signed in), customer, member, platform. `x-feature` is a code from the `feature`\
@@ -1715,9 +1715,9 @@ paths:
       operationId: createUpload
       tags:
       - Restaurant
-      summary: Get a short-lived upload link
+      summary: Store a JPEG or PNG, up to 5 MB. It is checked, resized and cleaned of hidden data
       x-phase: 3
-      x-access: menu.manage
+      x-access: menu.manage or restaurant.manage
       x-feature: restaurant.profile
       security:
       - bearer: []
@@ -1725,9 +1725,14 @@ paths:
       requestBody:
         required: true
         content:
-          application/json:
+          image/jpeg:
             schema:
-              $ref: '#/components/schemas/UploadInput'
+              type: string
+              contentEncoding: binary
+          image/png:
+            schema:
+              type: string
+              contentEncoding: binary
       responses:
         '201':
           description: Success
@@ -1979,6 +1984,52 @@ paths:
           $ref: '#/components/responses/E409'
         '422':
           $ref: '#/components/responses/E422'
+    get:
+      operationId: listInvitations
+      tags:
+      - Employees
+      summary: Open invitations
+      x-phase: 3
+      x-access: member.view
+      x-feature: staff.roles
+      security:
+      - bearer: []
+      - cookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Invitation'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
   /roles:
     get:
       operationId: listRoles
@@ -3482,6 +3533,12 @@ paths:
           $ref: '#/components/responses/E409'
         '422':
           $ref: '#/components/responses/E422'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QrSessionInput'
   /orders/quote:
     post:
       operationId: quoteOrder
@@ -3609,6 +3666,27 @@ paths:
       - $ref: '#/components/parameters/Cursor'
       - $ref: '#/components/parameters/Limit'
       - $ref: '#/components/parameters/BranchId'
+      - name: live
+        in: query
+        description: Only orders that still need work.
+        schema:
+          type: boolean
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum:
+          - CREATED
+          - CONFIRMED
+          - ACCEPTED
+          - PREPARING
+          - READY
+          - OUT_FOR_DELIVERY
+          - DELIVERED
+          - COMPLETED
+          - CANCELLED
+          - REJECTED
+          - REFUNDED
       responses:
         '200':
           description: Success
@@ -3708,7 +3786,7 @@ paths:
       operationId: addOrderLines
       tags:
       - Orders
-      summary: Add items before the kitchen accepts
+      summary: Add items before the kitchen accepts. The version stops a repeat from adding twice
       x-phase: 3
       x-access: order.create
       x-feature: orders.core
@@ -3722,7 +3800,6 @@ paths:
         schema:
           type: string
           format: uuid
-      - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
@@ -3773,7 +3850,8 @@ paths:
       operationId: moveOrder
       tags:
       - Orders
-      summary: Move to the next status. The permission depends on the move
+      summary: Move to the next status. Staff need the permission for that move; a customer may cancel their own
+        unconfirmed order
       x-phase: 3
       x-access: see order_transition
       x-feature: orders.core
@@ -7738,6 +7816,56 @@ paths:
           $ref: '#/components/responses/E409'
         '422':
           $ref: '#/components/responses/E422'
+    get:
+      operationId: adminGetEntitlements
+      tags:
+      - Super Admin
+      summary: Features of one restaurant
+      x-phase: 3
+      x-access: platform
+      security:
+      - bearer: []
+      - cookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/Entitlements'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
   /admin/invoices:
     get:
       operationId: adminInvoices
@@ -8413,6 +8541,438 @@ paths:
           $ref: '#/components/responses/E401'
         '403':
           $ref: '#/components/responses/E403'
+  /menu/addon-groups/{id}:
+    put:
+      operationId: updateAddonGroup
+      tags:
+      - Menu
+      summary: Edit an add-on group
+      x-phase: 3
+      x-access: menu.manage
+      x-feature: menu.core
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddonGroup'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/AddonGroup'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+        '422':
+          $ref: '#/components/responses/E422'
+  /branches/{branchId}/menu-items:
+    get:
+      operationId: listBranchItems
+      tags:
+      - Menu
+      summary: Branch prices and availability. Items without a row use the defaults
+      x-phase: 3
+      x-access: menu.view
+      x-feature: menu.core
+      security:
+      - bearer: []
+      - cookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BranchItem'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+      parameters:
+      - name: branchId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /branches/{branchId}/menu:
+    get:
+      operationId: getBranchMenu
+      tags:
+      - Menu
+      summary: What the branch sells right now, at today’s prices
+      x-phase: 3
+      x-access: menu.view
+      x-feature: menu.core
+      security:
+      - bearer: []
+      - cookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/PublicMenu'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+      parameters:
+      - name: branchId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /invitations/{id}:
+    delete:
+      operationId: revokeInvitation
+      tags:
+      - Employees
+      summary: Cancel an invitation
+      x-phase: 3
+      x-access: member.invite
+      x-feature: staff.roles
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Empty'
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+        '422':
+          $ref: '#/components/responses/E422'
+  /permissions:
+    get:
+      operationId: listPermissions
+      tags:
+      - Employees
+      summary: Every permission a role can hold
+      x-phase: 3
+      x-access: member.view
+      x-feature: staff.roles
+      security:
+      - bearer: []
+      - cookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Permission'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+  /tables/{id}/clear:
+    post:
+      operationId: clearTable
+      tags:
+      - Tables and QR
+      summary: End the visit, so the next guests start afresh
+      x-phase: 3
+      x-access: order.advance
+      x-feature: tables.core
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Empty'
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+        '422':
+          $ref: '#/components/responses/E422'
+  /qr-codes/{id}/image.png:
+    get:
+      operationId: getQrPng
+      tags:
+      - Tables and QR
+      summary: The code as PNG
+      x-phase: 3
+      x-access: table.manage
+      x-feature: qr.ordering
+      security:
+      - bearer: []
+      - cookie: []
+      responses:
+        '200':
+          description: File
+          content:
+            image/png:
+              schema:
+                type: string
+                contentEncoding: binary
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /qr-codes/{id}/image.pdf:
+    get:
+      operationId: getQrPdf
+      tags:
+      - Tables and QR
+      summary: The code as PDF
+      x-phase: 3
+      x-access: table.manage
+      x-feature: qr.ordering
+      security:
+      - bearer: []
+      - cookie: []
+      responses:
+        '200':
+          description: File
+          content:
+            application/pdf:
+              schema:
+                type: string
+                contentEncoding: binary
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /admin/support-tickets/{id}/status:
+    post:
+      operationId: adminSetTicketStatus
+      tags:
+      - Super Admin
+      summary: Answer or resolve a ticket
+      x-phase: 3
+      x-access: platform
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TicketStatus'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/Ticket'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+        '422':
+          $ref: '#/components/responses/E422'
 components:
   securitySchemes:
     bearer:
@@ -8853,6 +9413,9 @@ components:
         soldOutUntil:
           type: string
           format: date-time
+        menuItemId:
+          type: string
+          format: uuid
     BranchSales:
       type: object
       required:
@@ -9404,6 +9967,7 @@ components:
       - id
       - roleId
       - expiresAt
+      - roleName
       properties:
         id:
           type: string
@@ -9414,6 +9978,12 @@ components:
         expiresAt:
           type: string
           format: date-time
+        phone:
+          $ref: '#/components/schemas/Phone'
+        email:
+          type: string
+        roleName:
+          type: string
     InvitationAccept:
       type: object
       required:
@@ -9631,6 +10201,10 @@ components:
       - roleName
       - branchIds
       - status
+      - grants
+      - denials
+      - isMe
+      - version
       properties:
         id:
           type: string
@@ -9657,6 +10231,18 @@ components:
           - INVITED
           - ACTIVE
           - DEACTIVATED
+        grants:
+          type: array
+          items:
+            type: string
+        denials:
+          type: array
+          items:
+            type: string
+        isMe:
+          type: boolean
+        version:
+          type: integer
     MemberUpdate:
       type: object
       properties:
@@ -9664,11 +10250,6 @@ components:
           type: string
           format: uuid
         branchIds:
-          type: array
-          items:
-            type: string
-            format: uuid
-        tableIds:
           type: array
           items:
             type: string
@@ -9686,6 +10267,10 @@ components:
           type: array
           items:
             type: string
+        version:
+          type: integer
+      required:
+      - version
     MenuItem:
       type: object
       required:
@@ -9803,6 +10388,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ItemSchedule'
+        version:
+          type: integer
+          description: Required when editing; 409 if someone saved first.
     MfaVerify:
       type: object
       required:
@@ -10075,6 +10663,10 @@ components:
         createdAt:
           type: string
           format: date-time
+        notes:
+          type: string
+        statusReason:
+          type: string
     OrderEvent:
       type: object
       required:
@@ -10124,6 +10716,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/OrderLineInput'
+        tableId:
+          type: string
+          format: uuid
+          description: Staff only. Customers send tableSessionId.
     OrderLine:
       type: object
       required:
@@ -10159,6 +10755,9 @@ components:
           - PREPARING
           - PREPARED
           - CANCELLED
+        menuItemId:
+          type: string
+          format: uuid
     OrderLineInput:
       type: object
       required:
@@ -10619,6 +11218,7 @@ components:
       required:
       - restaurantName
       - signInRequired
+      - branches
       properties:
         restaurantName:
           type: string
@@ -10628,6 +11228,11 @@ components:
           type: string
         signInRequired:
           type: boolean
+        branches:
+          type: array
+          items:
+            $ref: '#/components/schemas/BranchName'
+          description: More than one when the code is for the whole restaurant.
     QrInput:
       type: object
       properties:
@@ -10639,6 +11244,8 @@ components:
           format: uuid
         foreground:
           type: string
+          pattern: ^#[0-9a-fA-F]{6}$
+          description: Must be dark enough for phone cameras.
         logo:
           type: boolean
     Reason:
@@ -11303,6 +11910,11 @@ components:
         openSessionId:
           type: string
           format: uuid
+        assignedTo:
+          type: array
+          items:
+            type: string
+            format: uuid
     TableAssignment:
       type: object
       required:
@@ -11392,6 +12004,11 @@ components:
           - OPEN
           - WAITING
           - RESOLVED
+        restaurantName:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
     Tracking:
       type: object
       required:
@@ -11477,38 +12094,13 @@ components:
       type: object
       required:
       - id
-      - putUrl
-      - expiresAt
+      - url
       properties:
         id:
           type: string
           format: uuid
-        putUrl:
+        url:
           type: string
-        expiresAt:
-          type: string
-          format: date-time
-    UploadInput:
-      type: object
-      required:
-      - purpose
-      - contentType
-      - bytes
-      properties:
-        purpose:
-          type: string
-          enum:
-          - LOGO
-          - COVER
-          - MENU_ITEM
-        contentType:
-          type: string
-          enum:
-          - image/jpeg
-          - image/png
-          - image/webp
-        bytes:
-          type: integer
     Variant:
       type: object
       required:
@@ -11553,3 +12145,42 @@ components:
     MyData:
       type: object
       additionalProperties: true
+    Permission:
+      type: object
+      required:
+      - code
+      - description
+      properties:
+        code:
+          type: string
+        description:
+          type: string
+    BranchName:
+      type: object
+      required:
+      - id
+      - name
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    QrSessionInput:
+      type: object
+      properties:
+        branchId:
+          type: string
+          format: uuid
+          description: Only when the greeting lists several branches.
+    TicketStatus:
+      type: object
+      required:
+      - status
+      properties:
+        status:
+          type: string
+          enum:
+          - OPEN
+          - WAITING
+          - RESOLVED

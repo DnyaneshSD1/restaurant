@@ -16,7 +16,8 @@ public class Tenants {
     public enum Status { PENDING, ACTIVE, SUSPENDED, CLOSED, REJECTED }
 
     // Page names of the portal; the database refuses them too.
-    private static final Set<String> RESERVED = Set.of("dashboard", "orders", "menu", "inventory", "billing", "payments", "employees", "settings");
+    private static final Set<String> RESERVED = Set.of("dashboard", "orders", "menu", "inventory", "billing", "payments", "employees", "settings",
+            "tables", "branches", "audit-log", "support", "kitchen", "reports", "delivery", "integrations", "insights");
     private static final Map<Status, Set<Status>> MOVES = Map.of(
             Status.PENDING, Set.of(Status.ACTIVE, Status.REJECTED), Status.ACTIVE, Set.of(Status.SUSPENDED, Status.CLOSED),
             Status.SUSPENDED, Set.of(Status.ACTIVE, Status.CLOSED), Status.CLOSED, Set.of(), Status.REJECTED, Set.of());

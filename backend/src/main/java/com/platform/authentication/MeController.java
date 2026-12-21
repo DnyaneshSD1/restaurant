@@ -64,7 +64,7 @@ class MeController {
     ApiResponse<Me> me() {
         Actor a = Actor.current();
         UserAccount u = users.find(a.userId()).orElseThrow(Sessions::signIn);
-        Experience e = new Experience(a.kind().name(), a.tenantId(), a.restaurantName(), a.role(), a.homeScreen(), a.permissions(), a.branchIds());
+        Experience e = new Experience(a.kind().name(), a.tenantId(), a.restaurantName(), a.role(), a.homeScreen(), a.permissions(), a.allBranches(), a.branchIds());
         return ApiResponse.ok("OK", new Me(u.id(), u.fullName(), u.phone(), u.email(), u.theme(), e, a.permissions(), a.branchIds(),
                 twoStep.enabled(u.id()), properties.csrfToken(a.sessionId())));
     }

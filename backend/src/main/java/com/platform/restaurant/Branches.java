@@ -1,14 +1,57 @@
 package com.platform.restaurant;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.platform.common.web.ApiException;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
+import java.time.ZoneId;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 @Repository
 public class Branches {
+    private static final String TIME = "^([01]\\d|2[0-3]):[0-5]\\d$";
+
     public record Place(String line1, String line2, String city, String stateCode, String pinCode) {}
 
-    /** The first branch, still a draft: opening it, and paying for it, comes with the setup wizard. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record Address(@NotBlank(message = "Enter the street address") @Size(max = 200) String line1, @Size(max = 200) String line2, @NotBlank(message = "Enter the city") @Size(max = 80) String city,
+                   @NotNull @Pattern(regexp = "^(0[1-9]|[12][0-9]|3[0-8])$", message = "Choose the state") String stateCode,
+                   @NotNull @Pattern(regexp = "^[1-9][0-9]{5}$", message = "Enter a 6-digit PIN code") String pinCode,
+                   @DecimalMin("-90") @DecimalMax("90") BigDecimal latitude, @DecimalMin("-180") @DecimalMax("180") BigDecimal longitude) {}
+
+    record Hours(@Min(1) @Max(7) int weekday, @NotNull @Pattern(regexp = TIME) String opens, @NotNull @Pattern(regexp = TIME) String closes) {}
+
+    record Input(@NotBlank(message = "Enter a name") @Size(max = 80) String name, @NotNull @Valid Address address, UUID taxRegistrationId,
+                 @Pattern(regexp = "^[0-9]{14}$", message = "Enter the 14-digit FSSAI number") String fssaiLicence, @Pattern(regexp = "ACCEPTED|COMPLETED") String stockConsumeOn,
+                 @Pattern(regexp = "DRAFT|OPEN|PAUSED|CLOSED") String status, @Valid @Size(max = 21) List<Hours> hours) {}
+
+    /** What an order needs to know about its branch. */
+    public record Trading(UUID id, String name, String status, ZoneId zone, String taxScheme) {
+        public void requireOpen() {
+            if (!"OPEN".equals(status)) {
+                throw ApiException.field("branchId", name + " is not taking orders now.");
+            }
+        }
+    }
+
+    /** Inside the caller's tenant transaction. */
+    public Trading trading(JdbcClient jdbc, UUID branchId) {
+        return jdbc.sql("SELECT b.id, b.name, b.status, b.timezone, coalesce(t.scheme, 'UNREGISTERED') FROM branch b LEFT JOIN tax_registration t ON t.tenant_id = b.tenant_id AND t.id = b.tax_registration_id WHERE b.id = ?")
+                .param(branchId).query((r, n) -> new Trading(r.getObject(1, UUID.class), r.getString(2), r.getString(3), ZoneId.of(r.getString(4)), r.getString(5))).optional().orElseThrow(ApiException::notFound);
+    }
+
+    /** The first branch, still a draft: opening it, and paying for it, comes with the setup steps in the portal. */
     public void createFirst(JdbcClient jdbc, UUID tenantId, String legalName, Place place, String gstin, String fssaiLicence) {
         UUID registration = UUID.randomUUID();
         jdbc.sql("INSERT INTO tax_registration (id, tenant_id, legal_name, gstin, state_code, scheme) VALUES (?, ?, ?, ?, ?, ?)")

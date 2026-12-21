@@ -1,0 +1,287 @@
+package com.platform.order;
+
+import com.platform.common.audit.AuditLog;
+import com.platform.common.audit.AuditLog.By;
+import com.platform.common.database.TenantContext;
+import com.platform.common.database.TenantTransactions;
+import com.platform.common.events.Outbox;
+import com.platform.common.security.Actor;
+import com.platform.common.web.ApiException;
+import com.platform.common.web.ErrorCode;
+import com.platform.employee.Memberships;
+import com.platform.order.OrderData.Input;
+import com.platform.order.OrderData.LineInput;
+import com.platform.order.OrderData.Order;
+import com.platform.order.OrderData.Quote;
+import com.platform.restaurant.Branches;
+import com.platform.subscription.Entitlements;
+import com.platform.table.TableSessions;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * Orders from every channel end here. The database holds the allowed status moves and refuses any other;
+ * this class decides who may make them.
+ */
+@Service
+class Orders {
+    /** Enough for a family, few enough that a prankster cannot flood the kitchen. */
+    private static final int MOST_UNCONFIRMED = 5;
+
+    private final JdbcClient jdbc;
+    private final TenantTransactions transactions;
+    private final Entitlements entitlements;
+    private final Branches branches;
+    private final TableSessions sessions;
+    private final Memberships memberships;
+    private final Pricing pricing;
+    private final OrderReader reader;
+    private final Outbox outbox;
+    private final AuditLog audit;
+    private final ObjectMapper json;
+    private final Clock clock;
+
+    Orders(JdbcClient jdbc, TenantTransactions transactions, Entitlements entitlements, Branches branches, TableSessions sessions, Memberships memberships, Pricing pricing,
+           OrderReader reader, Outbox outbox, AuditLog audit, ObjectMapper json, Clock clock) {
+        this.jdbc = jdbc;
+        this.transactions = transactions;
+        this.entitlements = entitlements;
+        this.branches = branches;
+        this.sessions = sessions;
+        this.memberships = memberships;
+        this.pricing = pricing;
+        this.reader = reader;
+        this.outbox = outbox;
+        this.audit = audit;
+        this.json = json;
+        this.clock = clock;
+    }
+
+    Quote quote(Actor actor, Input in) {
+        return transactions.in(shop(actor, in.branchId(), true), () -> {
+            Pricing.Priced p = pricing.price(branches.trading(jdbc, in.branchId()), in.lines());
+            long subtotal = p.lines().stream().mapToLong(Pricing.Line::total).sum();
+            long tax = Pricing.tax(p.lines());
+            return new Quote(subtotal, 0, tax, 0, subtotal + tax, List.copyOf(p.unavailable()));
+        });
+    }
+
+    Order create(Actor actor, String clientKey, Input in) {
+        if (clientKey.length() < 16 || clientKey.length() > 64) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "The Idempotency-Key must have 16 to 64 characters.");
+        }
+        TenantContext shop = shop(actor, in.branchId(), true);
+        boolean staff = actor.kind() == Actor.Kind.STAFF;
+        // The caller is part of the key, so nobody can fetch another person's order by guessing one.
+        String key = actor.userId() + ":" + clientKey;
+        return transactions.in(shop, () -> {
+            // Two copies of one request wait for each other here; the second finds the first one's order.
+            jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))").param(key).query(r -> {});
+            Optional<UUID> earlier = jdbc.sql("SELECT id FROM orders WHERE tenant_id = current_tenant() AND idempotency_key = ?").param(key).query(UUID.class).optional();
+            if (earlier.isPresent()) {
+                return reader.one(actor, earlier.get());
+            }
+            Branches.Trading branch = branches.trading(jdbc, in.branchId());
+            branch.requireOpen();
+            TableSessions.Visit visit = visit(shop, staff, in);
+            UUID customer = staff ? null : customer(shop);
+            Pricing.Priced priced = pricing.price(branch, in.lines());
+            List<Pricing.Line> lines = available(priced);
+            UUID id = UUID.randomUUID();
+            jdbc.sql("""
+                    INSERT INTO orders (id, tenant_id, branch_id, customer_id, table_session_id, submitted_by, number, fulfilment, source, tax_treatment, notes, subtotal_paise, tax_paise, idempotency_key)
+                    VALUES (:id, :tenant, :branch, :customer::uuid, :session::uuid, :member::uuid, :number, :fulfilment, :source, :treatment, :notes, :subtotal, :tax, :key)""")
+                    .param("id", id).param("tenant", shop.tenantId()).param("branch", branch.id()).param("customer", customer).param("session", visit == null ? null : visit.id())
+                    .param("member", staff ? memberships.idOf(jdbc, actor.userId()) : null).param("number", nextNumber(shop.tenantId(), branch)).param("fulfilment", in.fulfilment())
+                    .param("source", source(actor, visit)).param("treatment", priced.taxTreatment()).param("notes", blankToNull(in.notes()))
+                    .param("subtotal", lines.stream().mapToLong(Pricing.Line::total).sum()).param("tax", Pricing.tax(lines)).param("key", key).update();
+            insertLines(shop.tenantId(), id, lines);
+            publish("OrderPlaced", shop.tenantId(), id, branch.id(), "CREATED");
+            if (staff && actor.can("order.advance")) { // staff stand by their own order; a guest's waits for someone to confirm it
+                jdbc.sql("UPDATE orders SET status = 'CONFIRMED' WHERE tenant_id = current_tenant() AND id = ?").param(id).update();
+                publish("OrderConfirmed", shop.tenantId(), id, branch.id(), "CONFIRMED");
+            }
+            return reader.one(actor, id);
+        });
+    }
+
+    private TableSessions.Visit visit(TenantContext shop, boolean staff, Input in) {
+        if ("DELIVERY".equals(in.fulfilment())) {
+            throw ApiException.field("fulfilment", "Delivery is not available yet.");
+        }
+        if ("TAKEAWAY".equals(in.fulfilment())) {
+            return null;
+        }
+        TableSessions.Visit visit;
+        if (staff) {
+            if (in.tableId() == null) {
+                throw ApiException.field("tableId", "Choose a table.");
+            }
+            visit = sessions.join(shop.tenantId(), in.tableId());
+        } else {
+            visit = Optional.ofNullable(in.tableSessionId()).flatMap(sessions::find).orElseThrow(() -> ApiException.field("tableSessionId", "Scan the code on your table again."));
+        }
+        if (!visit.branchId().equals(in.branchId())) {
+            throw ApiException.field("branchId", "This table is at another branch.");
+        }
+        return visit;
+    }
+
+    private UUID customer(TenantContext shop) {
+        UUID id = jdbc.sql("""
+                INSERT INTO customer (tenant_id, user_id, display_name) SELECT ?, id, full_name FROM user_account WHERE id = ?
+                ON CONFLICT (tenant_id, user_id) DO UPDATE SET display_name = coalesce(customer.display_name, EXCLUDED.display_name) RETURNING id""").param(shop.tenantId()).param(shop.userId()).query(UUID.class).single();
+        if (jdbc.sql("SELECT count(*) FROM orders WHERE tenant_id = current_tenant() AND customer_id = ? AND status = 'CREATED'").param(id).query(Long.class).single() >= MOST_UNCONFIRMED) {
+            throw new ApiException(ErrorCode.CONFLICT, "Please wait until the restaurant confirms your earlier orders.");
+        }
+        return id;
+    }
+
+    Order addLines(Actor actor, UUID id, List<LineInput> wanted, int version) {
+        return transactions.in(actor.tenant(), () -> {
+            Order order = lock(actor, id, version);
+            if (!Set.of("CREATED", "CONFIRMED").contains(order.status())) {
+                throw new ApiException(ErrorCode.ILLEGAL_TRANSITION, "The kitchen has this order already. Make a new one for the extra items.");
+            }
+            Branches.Trading branch = branches.trading(jdbc, order.branchId());
+            insertLines(actor.tenantId(), id, available(pricing.price(branch, wanted)));
+            List<Pricing.Line> all = jdbc.sql("SELECT quantity, unit_paise, tax_bps FROM order_item WHERE tenant_id = current_tenant() AND order_id = ?").param(id)
+                    .query((r, n) -> new Pricing.Line(null, null, "", r.getInt(1), r.getLong(2), r.getInt(3), List.of(), null)).list();
+            jdbc.sql("UPDATE orders SET subtotal_paise = ?, tax_paise = ?, version = version + 1, updated_at = now() WHERE tenant_id = current_tenant() AND id = ?")
+                    .param(all.stream().mapToLong(Pricing.Line::total).sum()).param(Pricing.tax(all)).param(id).update();
+            publish("OrderItemsAdded", actor.tenantId(), id, order.branchId(), order.status());
+            return reader.one(actor, id);
+        });
+    }
+
+    Order move(Actor actor, UUID id, String to, String reason, int version) {
+        TenantContext shop = actor.kind() == Actor.Kind.STAFF ? actor.tenant() : ownersOf(actor, id);
+        return transactions.in(shop, () -> {
+            Order order = lock(actor, id, version);
+            if (!order.allowedNext().contains(to)) {
+                boolean exists = jdbc.sql("SELECT count(*) FROM order_transition WHERE fulfilment = ? AND from_status = ? AND to_status = ? AND to_status <> 'REFUNDED'").param(order.fulfilment()).param(order.status()).param(to).query(Long.class).single() > 0;
+                throw exists ? new AccessDeniedException("This move needs another permission")
+                        : new ApiException(ErrorCode.ILLEGAL_TRANSITION, "This order is " + words(order.status()) + " and cannot become " + words(to) + ".");
+            }
+            boolean needsReason = jdbc.sql("SELECT needs_reason FROM order_transition WHERE fulfilment = ? AND from_status = ? AND to_status = ?").param(order.fulfilment()).param(order.status()).param(to).query(Boolean.class).single();
+            String why = actor.kind() == Actor.Kind.CUSTOMER ? "Cancelled by the guest" : blankToNull(reason);
+            if (needsReason && why == null) {
+                throw ApiException.field("reason", "Give a reason.");
+            }
+            jdbc.sql("UPDATE orders SET status = ?, status_reason = ? WHERE tenant_id = current_tenant() AND id = ?").param(to).param(why).param(id).update();
+            publish("Order" + camel(to), shop.tenantId(), id, order.branchId(), to);
+            if (Set.of("CANCELLED", "REJECTED").contains(to)) {
+                audit.write(jdbc, new AuditLog.Entry(shop.tenantId(), actor.userId(), actor.kind() == Actor.Kind.STAFF ? By.MEMBER : By.CUSTOMER, camel(to) + " an order", "orders", id, Map.of("status", order.status()), Map.of("status", to), why));
+            }
+            return reader.one(actor, id);
+        });
+    }
+
+    Order get(Actor actor, UUID id) {
+        TenantContext shop = actor.kind() == Actor.Kind.STAFF ? actor.tenant() : ownersOf(actor, id);
+        return transactions.in(shop, () -> reader.one(actor, id));
+    }
+
+    private Order lock(Actor actor, UUID id, int version) {
+        jdbc.sql("SELECT id FROM orders WHERE tenant_id = current_tenant() AND id = ? FOR UPDATE").param(id).query(UUID.class).optional().orElseThrow(ApiException::notFound);
+        Order order = reader.one(actor, id);
+        if (order.version() != version) {
+            throw new ApiException(ErrorCode.CONFLICT, "This order has changed. Check it and try again.");
+        }
+        return order;
+    }
+
+    /** The restaurant an order is for. Staff are fixed to their own; a customer names an open branch. */
+    private TenantContext shop(Actor actor, UUID branchId, boolean changes) {
+        if (actor.kind() == Actor.Kind.STAFF) {
+            if (!actor.can("order.create")) {
+                throw new AccessDeniedException("Needs order.create");
+            }
+            actor.requireBranch(branchId);
+            entitlements.require(actor.tenant(), "orders.core", changes);
+            return actor.tenant();
+        }
+        if (actor.kind() != Actor.Kind.CUSTOMER) {
+            throw new AccessDeniedException("Not a customer or employee");
+        }
+        UUID tenant = transactions.in(actor.self(), () -> jdbc.sql("SELECT tenant_id FROM resolve_branch(?)").param(branchId).query(UUID.class).optional())
+                .orElseThrow(() -> ApiException.field("branchId", "This restaurant is not taking orders now."));
+        TenantContext shop = new TenantContext(tenant, actor.userId());
+        try {
+            entitlements.require(shop, "orders.core", changes);
+        } catch (ApiException e) { // the restaurant's plan is not the customer's business
+            throw ApiException.field("branchId", "This restaurant is not taking orders now.");
+        }
+        return shop;
+    }
+
+    private TenantContext ownersOf(Actor actor, UUID orderId) {
+        if (actor.kind() != Actor.Kind.CUSTOMER) {
+            throw new AccessDeniedException("Not a customer or employee");
+        }
+        return transactions.in(actor.self(), () -> jdbc.sql("SELECT tenant_id FROM resolve_my_order(?)").param(orderId).query(UUID.class).optional())
+                .map(t -> new TenantContext(t, actor.userId())).orElseThrow(ApiException::notFound);
+    }
+
+    private static List<Pricing.Line> available(Pricing.Priced priced) {
+        if (!priced.unavailable().isEmpty()) {
+            throw ApiException.field("lines", "Something in your order has just sold out. Please review it.");
+        }
+        return priced.lines();
+    }
+
+    private void insertLines(UUID tenant, UUID order, List<Pricing.Line> lines) {
+        for (Pricing.Line l : lines) {
+            jdbc.sql("""
+                    INSERT INTO order_item (tenant_id, order_id, menu_item_id, variant_id, name, quantity, unit_paise, tax_bps, choices, instructions, position)
+                    SELECT ?, ?, ?, ?::uuid, ?, ?, ?, ?, ?::jsonb, ?, coalesce(max(position), 0) + 1 FROM order_item WHERE tenant_id = current_tenant() AND order_id = ?""").param(tenant).param(order).param(l.menuItemId()).param(l.variantId())
+                    .param(l.name()).param(l.quantity()).param(l.unit()).param(l.taxBps()).param(json.writeValueAsString(l.choices())).param(l.instructions()).param(order).update();
+        }
+    }
+
+    /** Counts per branch and day, so numbers stay short enough to call out. The row lock keeps them free of gaps. */
+    private String nextNumber(UUID tenant, Branches.Trading branch) {
+        LocalDate today = LocalDate.ofInstant(clock.instant(), branch.zone());
+        int n = jdbc.sql("""
+                INSERT INTO order_number_counter (tenant_id, branch_id, business_date, last_no) VALUES (?, ?, ?, 1)
+                ON CONFLICT (tenant_id, branch_id, business_date) DO UPDATE SET last_no = order_number_counter.last_no + 1 RETURNING last_no""").param(tenant).param(branch.id()).param(today).query(Integer.class).single();
+        return today.format(DateTimeFormatter.ofPattern("yyMMdd")) + "-" + n;
+    }
+
+    private void publish(String type, UUID tenant, UUID order, UUID branch, String status) {
+        outbox.publish(jdbc, "order.events", type, tenant, order, Map.of("orderId", order, "branchId", branch, "status", status));
+    }
+
+    private static String source(Actor actor, TableSessions.Visit visit) {
+        if (actor.kind() == Actor.Kind.STAFF) {
+            return "WAITER".equals(actor.homeScreen()) ? "WAITER" : "POS";
+        }
+        return visit == null ? "CUSTOMER_WEB" : "QR";
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s.strip();
+    }
+
+    private static String words(String status) {
+        return status.toLowerCase().replace('_', ' ');
+    }
+
+    private static String camel(String status) {
+        StringBuilder out = new StringBuilder();
+        for (String w : status.split("_")) {
+            out.append(w.charAt(0)).append(w.substring(1).toLowerCase());
+        }
+        return out.toString();
+    }
+}

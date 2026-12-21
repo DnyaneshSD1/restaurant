@@ -48,7 +48,7 @@ test('staff never see a role choice, only the result of their job', async () => 
   await userEvent.type(screen.getByLabelText('Mobile number'), '9876543210');
   await userEvent.type(screen.getByLabelText('Password'), 'a long sentence');
   await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
-  expect(await screen.findByText('Went to /start')).toBeTruthy();
+  expect(await screen.findByText('Went to /restaurant/orders')).toBeTruthy();
 });
 
 test('a person with two places to go chooses, and only real ones are listed', async () => {

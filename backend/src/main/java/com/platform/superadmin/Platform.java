@@ -37,6 +37,10 @@ class Platform {
 
     private record Dated(Restaurant restaurant, Instant createdAt) {}
 
+    record Ticket(UUID id, String subject, String body, String status, String restaurantName, Instant createdAt) {}
+
+    private static final String TICKET = "SELECT s.id, s.subject, s.body, s.status, t.name, s.created_at FROM support_ticket s JOIN tenant t ON t.id = s.tenant_id";
+
     record Flag(String key, boolean enabled, int rolloutPercent) {}
 
     record Setting(String key, JsonNode value, String description) {}
@@ -111,6 +115,29 @@ class Platform {
             record(db, tenantId, admin, "Opened restaurant data", "tenant", tenantId, null, Map.of("until", until.toString()), reason);
             return until;
         });
+    }
+
+    Entitlements.All entitlements(UUID tenantId) {
+        return platform.in(db -> entitlements.all(db, new TenantContext(tenantId, null)));
+    }
+
+    ApiResponse<List<Ticket>> tickets(Cursor before, int limit) {
+        List<Ticket> rows = platform.in(db -> db.sql(TICKET + " WHERE (s.created_at, s.id) < (:at, :id) ORDER BY s.created_at DESC, s.id DESC LIMIT :limit")
+                .param("at", Timestamp.from(before.at())).param("id", before.id()).param("limit", limit + 1).query(Platform::ticket).list());
+        return Cursor.page(rows, limit, t -> new Cursor(t.createdAt(), t.id()));
+    }
+
+    Ticket setTicketStatus(UUID id, String status, UUID admin) {
+        return platform.in(db -> {
+            UUID tenant = db.sql("UPDATE support_ticket SET status = ?, resolved_at = CASE WHEN ? = 'RESOLVED' THEN now() END WHERE id = ? RETURNING tenant_id")
+                    .param(status).param(status).param(id).query(UUID.class).optional().orElseThrow(ApiException::notFound);
+            record(db, tenant, admin, "Marked a support ticket " + status.toLowerCase(), "support_ticket", id, null, Map.of("status", status), "Support");
+            return db.sql(TICKET + " WHERE s.id = ?").param(id).query(Platform::ticket).single();
+        });
+    }
+
+    private static Ticket ticket(ResultSet r, int n) throws SQLException {
+        return new Ticket(r.getObject(1, UUID.class), r.getString(2), r.getString(3), r.getString(4), r.getString(5), r.getObject(6, OffsetDateTime.class).toInstant());
     }
 
     Entitlements.All override(UUID tenantId, Override o, UUID admin) {

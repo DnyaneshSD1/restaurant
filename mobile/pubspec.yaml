@@ -1,7 +1,7 @@
 name: platform_mobile
 description: Customer and staff apps for the restaurant platform.
 publish_to: none
-version: 0.2.0+2
+version: 0.3.0+3
 environment:
   sdk: ^3.13.0
   flutter: ">=3.50.0"

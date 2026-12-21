@@ -8,7 +8,7 @@ export default function AccountPage() {
   return (
     <Guard>{(me) => (
       <Shell me={me} name={me.experience.kind === 'PLATFORM' ? 'Super Admin' : me.experience.restaurantName ?? 'Restaurant platform'}
-        links={me.experience.homeScreen === 'PLATFORM' ? platformLinks : me.experience.homeScreen === 'PORTAL' ? portalLinks : []}><Account me={me} /></Shell>
+        links={me.experience.homeScreen === 'PLATFORM' ? platformLinks : me.experience.kind === 'STAFF' && me.experience.homeScreen !== 'DELIVERY' ? portalLinks(me) : []}><Account me={me} /></Shell>
     )}</Guard>
   );
 }

@@ -1,10 +1,12 @@
 package com.platform.common.web;
 
+import java.sql.SQLException;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessResourceFailureException;
-import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
@@ -47,10 +49,19 @@ public class GlobalExceptionHandler {
         return respond(ErrorCode.FORBIDDEN, "You do not have permission to do this.", null, null);
     }
 
-    @ExceptionHandler(DuplicateKeyException.class)
-    ResponseEntity<ApiResponse<Void>> duplicate(DuplicateKeyException e) {
-        log.info("Refused a duplicate: {}", e.getMostSpecificCause().getMessage());
-        return respond(ErrorCode.CONFLICT, "This already exists.", null, null);
+    /** JDBC and JPA report a broken rule differently; the database's own code is the same for both. */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    ResponseEntity<ApiResponse<Void>> duplicate(DataIntegrityViolationException e) {
+        if (e.getMostSpecificCause() instanceof SQLException sql && "23505".equals(sql.getSQLState())) {
+            log.info("Refused a duplicate: {}", sql.getMessage());
+            return respond(ErrorCode.CONFLICT, "This already exists.", null, null);
+        }
+        return other(e);
+    }
+
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    ResponseEntity<ApiResponse<Void>> stale(OptimisticLockingFailureException e) {
+        return respond(ErrorCode.CONFLICT, "Someone else changed this. Reload and try again.", null, null);
     }
 
     @ExceptionHandler({DataAccessResourceFailureException.class, CannotCreateTransactionException.class})

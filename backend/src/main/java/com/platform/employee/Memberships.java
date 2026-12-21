@@ -50,7 +50,7 @@ public class Memberships implements StaffExperiences {
                              UNION SELECT permission_code FROM membership_permission p WHERE p.membership_id = m.id AND p.granted
                              EXCEPT SELECT permission_code FROM membership_permission p WHERE p.membership_id = m.id AND NOT p.granted),
                        CASE WHEN r.all_branches THEN ARRAY(SELECT id FROM branch)
-                            ELSE ARRAY(SELECT branch_id FROM membership_branch b WHERE b.membership_id = m.id) END
+                            ELSE ARRAY(SELECT branch_id FROM membership_branch b WHERE b.membership_id = m.id) END, r.all_branches
                   FROM membership m JOIN role r ON r.id = m.role_id WHERE m.tenant_id = :tenant AND m.user_id = :user AND m.status = 'ACTIVE'""")
                 .param("tenant", job.tenantId()).param("user", userId)
                 .query((r, n) -> {
@@ -58,7 +58,7 @@ public class Memberships implements StaffExperiences {
                         return null;
                     }
                     Set<String> permissions = trading ? strings(r, 4) : Set.of("subscription.manage");
-                    return Experience.staff(job.tenantId(), job.restaurant(), r.getString(1), r.getString(2), permissions,
+                    return Experience.staff(job.tenantId(), job.restaurant(), r.getString(1), r.getString(2), permissions, r.getBoolean("all_branches"),
                             strings(r, 5).stream().map(UUID::fromString).collect(Collectors.toSet()));
                 }).optional().orElse(null);
     }
@@ -71,5 +71,10 @@ public class Memberships implements StaffExperiences {
     public void addOwner(JdbcClient connection, UUID tenantId, UUID userId) {
         connection.sql("INSERT INTO membership (tenant_id, user_id, role_id) SELECT ?, ?, id FROM role WHERE code = 'OWNER' AND tenant_id IS NULL")
                 .param(tenantId).param(userId).update();
+    }
+
+    /** The caller's own membership, recorded on what they create. */
+    public UUID idOf(JdbcClient connection, UUID userId) {
+        return connection.sql("SELECT id FROM membership WHERE tenant_id = current_tenant() AND user_id = ?").param(userId).query(UUID.class).single();
     }
 }

@@ -2,5 +2,7 @@ logging:
   level:
     com.platform: DEBUG
 platform:
+  storage:
+    endpoint: ${STORAGE_ENDPOINT:http://localhost:9090}
   security:
     secure-cookies: false   # local HTTP only

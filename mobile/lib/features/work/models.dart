@@ -1,0 +1,126 @@
+import 'dart:math';
+
+import '../../core/api/api_client.dart';
+
+List<T> _list<T>(Object? json, T Function(Json) read) => (json as List<Object?>? ?? const []).cast<Json>().map(read).toList();
+
+class Branch {
+  Branch.from(Json j) : id = j['id']! as String, name = j['name']! as String, open = j['status'] == 'OPEN';
+  final String id, name;
+  final bool open;
+}
+
+class DiningTable {
+  DiningTable.from(Json j)
+      : id = j['id']! as String,
+        branchId = j['branchId']! as String,
+        label = j['label']! as String,
+        seats = j['seats']! as int,
+        active = j['active']! as bool,
+        seated = j['openSessionId'] != null;
+  final String id, branchId, label;
+  final int seats;
+  final bool active, seated;
+}
+
+class Priced {
+  Priced.from(Json j) : id = j['id']! as String, name = j['name']! as String, price = j['price']! as int, available = j['available'] as bool? ?? true;
+  final String id, name;
+  final int price;
+  final bool available;
+}
+
+class AddonGroup {
+  AddonGroup.from(Json j) : id = j['id']! as String, name = j['name']! as String, min = j['minChoices']! as int, max = j['maxChoices']! as int, addons = _list(j['addons'], Priced.from);
+  final String id, name;
+  final int min, max;
+  final List<Priced> addons;
+}
+
+class Dish {
+  Dish.from(Json j)
+      : id = j['id']! as String,
+        name = j['name']! as String,
+        diet = switch (j['diet']) { 'VEG' => 'Veg', 'EGG' => 'Egg', 'VEGAN' => 'Vegan', _ => 'Non-veg' },
+        price = j['price']! as int,
+        available = j['available']! as bool,
+        variants = _list(j['variants'], Priced.from),
+        groups = _list(j['addonGroups'], AddonGroup.from);
+  final String id, name, diet;
+  final int price;
+  final bool available;
+  final List<Priced> variants;
+  final List<AddonGroup> groups;
+  bool get needsChoice => variants.isNotEmpty || groups.isNotEmpty;
+}
+
+class MenuCategory {
+  MenuCategory.from(Json j) : name = j['name']! as String, items = _list(j['items'], Dish.from);
+  final String name;
+  final List<Dish> items;
+  static List<MenuCategory> all(Object? menu) => _list((menu! as Json)['categories'], MenuCategory.from);
+}
+
+class CartLine {
+  CartLine(this.dish, {this.variant, this.addons = const [], this.quantity = 1, this.note = ''});
+  final Dish dish;
+  final Priced? variant;
+  final List<Priced> addons;
+  int quantity;
+  String note;
+
+  /// For showing only. The server works out the real price.
+  int get unit => (variant?.price ?? dish.price) + addons.fold(0, (sum, a) => sum + a.price);
+  String get details => [?variant?.name, for (final a in addons) a.name, if (note.isNotEmpty) note].join(', ');
+  bool sameAs(CartLine o) => dish.id == o.dish.id && variant?.id == o.variant?.id && note == o.note && addons.map((a) => a.id).join() == o.addons.map((a) => a.id).join();
+  Json toJson() => {'menuItemId': dish.id, 'variantId': ?variant?.id, 'addonIds': [for (final a in addons) a.id], 'quantity': quantity, if (note.isNotEmpty) 'instructions': note};
+}
+
+class OrderLine {
+  OrderLine.from(Json j)
+      : name = j['name']! as String,
+        quantity = j['quantity']! as int,
+        choices = (j['choices']! as List<Object?>).cast<String>(),
+        note = j['instructions'] as String?;
+  final String name;
+  final int quantity;
+  final List<String> choices;
+  final String? note;
+}
+
+class Order {
+  Order.from(Json j)
+      : id = j['id']! as String,
+        number = j['number']! as String,
+        branchId = j['branchId']! as String,
+        tableLabel = j['tableLabel'] as String?,
+        status = j['status']! as String,
+        total = j['total']! as int,
+        version = j['version']! as int,
+        next = (j['allowedNext']! as List<Object?>).cast<String>(),
+        placedAt = DateTime.parse(j['createdAt']! as String),
+        notes = j['notes'] as String?,
+        lines = _list(j['lines'], OrderLine.from);
+  final String id, number, branchId, status;
+  final String? tableLabel, notes;
+  final int total, version;
+  final List<String> next;
+  final DateTime placedAt;
+  final List<OrderLine> lines;
+
+  String get place => tableLabel == null ? 'Takeaway' : 'Table $tableLabel';
+  bool get takesMore => status == 'CREATED' || status == 'CONFIRMED';
+  static List<Order> all(Object? json) => _list(json, Order.from);
+}
+
+const statusWords = {
+  'CREATED': 'New, not confirmed', 'CONFIRMED': 'Confirmed', 'ACCEPTED': 'Accepted by the kitchen', 'PREPARING': 'Being prepared', 'READY': 'Ready',
+  'OUT_FOR_DELIVERY': 'Out for delivery', 'DELIVERED': 'Delivered', 'COMPLETED': 'Completed', 'CANCELLED': 'Cancelled', 'REJECTED': 'Rejected', 'REFUNDED': 'Refunded',
+};
+const moveWords = {'CONFIRMED': 'Confirm', 'ACCEPTED': 'Accept', 'PREPARING': 'Start cooking', 'READY': 'Mark ready', 'COMPLETED': 'Complete', 'CANCELLED': 'Cancel', 'REJECTED': 'Reject'};
+
+/// A random name for one action, so that sending it again cannot do it twice.
+String newKey() {
+  final random = Random.secure();
+  return List.generate(32, (_) => random.nextInt(16).toRadixString(16)).join();
+}

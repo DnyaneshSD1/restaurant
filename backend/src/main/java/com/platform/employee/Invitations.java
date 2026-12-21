@@ -14,6 +14,7 @@ import com.platform.common.web.ApiException;
 import com.platform.common.web.ErrorCode;
 import com.platform.user.UserAccount;
 import com.platform.user.Users;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -24,7 +25,7 @@ import org.springframework.stereotype.Service;
 public class Invitations {
     private record Target(UUID tenantId, UUID invitationId) {}
 
-    private record Invitation(UUID roleId, String phone, String email) {}
+    private record Invitation(UUID roleId, String phone, String email, UUID[] branchIds) {}
 
     private final JdbcClient jdbc;
     private final TenantTransactions transactions;
@@ -59,8 +60,8 @@ public class Invitations {
                 .orElseThrow(Invitations::used);
         UserAccount user = transactions.in(new TenantContext(target.tenantId(), null), () -> {
             // Claimed first, so two clicks cannot both succeed. A refused password rolls this back.
-            Invitation invitation = jdbc.sql("UPDATE invitation SET accepted_at = now() WHERE id = ? AND accepted_at IS NULL AND revoked_at IS NULL RETURNING role_id, phone_e164 AS phone, email")
-                    .param(target.invitationId()).query(Invitation.class).optional().orElseThrow(Invitations::used);
+            Invitation invitation = jdbc.sql("UPDATE invitation SET accepted_at = now() WHERE id = ? AND accepted_at IS NULL AND revoked_at IS NULL RETURNING role_id, phone_e164, email, branch_ids")
+                    .param(target.invitationId()).query((r, n) -> new Invitation(r.getObject(1, UUID.class), r.getString(2), r.getString(3), (UUID[]) r.getArray(4).getArray())).optional().orElseThrow(Invitations::used);
             UserAccount person = invitation.email() != null ? users.findOrCreateByVerifiedEmail(invitation.email(), fullName.strip())
                     : users.findOrCreateByVerifiedPhone(invitation.phone());
             if (person.fullName() == null) {
@@ -71,6 +72,9 @@ public class Invitations {
                     INSERT INTO membership (tenant_id, user_id, role_id) VALUES (:tenant, :user, :role)
                     ON CONFLICT (tenant_id, user_id) DO UPDATE SET role_id = EXCLUDED.role_id, status = 'ACTIVE'""")
                     .param("tenant", target.tenantId()).param("user", person.id()).param("role", invitation.roleId()).update();
+            jdbc.sql("DELETE FROM membership_branch WHERE membership_id = (SELECT id FROM membership WHERE tenant_id = ? AND user_id = ?)").param(target.tenantId()).param(person.id()).update();
+            jdbc.sql("INSERT INTO membership_branch (tenant_id, membership_id, branch_id) SELECT m.tenant_id, m.id, unnest(?::uuid[]) FROM membership m WHERE m.tenant_id = ? AND m.user_id = ?")
+                    .param(Arrays.stream(invitation.branchIds()).map(UUID::toString).toArray(String[]::new)).param(target.tenantId()).param(person.id()).update();
             audit.write(jdbc, new AuditLog.Entry(target.tenantId(), person.id(), AuditLog.By.MEMBER, "Accepted an invitation", "invitation", target.invitationId(), null, Map.of("user", person.id()), null));
             return users.find(person.id()).orElseThrow();
         });

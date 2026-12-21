@@ -22,7 +22,7 @@ sequenceDiagram
 | `tenant.events` | restaurant | TenantActivated, TenantSuspended, AccessChanged | sessions, caches |
 | `subscription.events` | restaurant | EntitlementsChanged, GraceStarted | entitlement cache, email |
 | `menu.events` | restaurant | MenuChanged, ItemSoldOut | menu cache, partners |
-| `order.events` | order | OrderPlaced, OrderAccepted, OrderReady, OrderCompleted | kitchen, waiter, stock, reports |
+| `order.events` | order | OrderPlaced, OrderItemsAdded, then one for each new status: OrderConfirmed, OrderAccepted, OrderReady, OrderCompleted | kitchen, waiter, stock, reports |
 | `billing.events` | bill | BillClosed, InvoiceIssued | reports |
 | `payment.events` | bill | PaymentCaptured, RefundSettled | billing, customer |
 | `inventory.events` | branch and ingredient | StockLow, BatchExpiring | alerts |

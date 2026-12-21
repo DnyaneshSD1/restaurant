@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test } from 'vitest';
 import { mockApi, renderAt } from '~/test-utils';
-import { Overview, Registrations, Restaurants, Settings } from './screens';
+import { Overview, Registrations, RestaurantDetail, Restaurants, Settings, SupportQueue } from './screens';
 
 const waiting = { id: 'r1', tenantId: 't1', slug: 'spice-house', status: 'SUBMITTED', restaurantName: 'Spice House', ownerName: 'Asha Rao', city: 'Bengaluru', plan: 'PRO' };
 
@@ -41,4 +41,18 @@ test('settings keep their type when saved', async () => {
   await userEvent.clear(box); await userEvent.type(box, '10');
   await userEvent.click(screen.getByRole('button', { name: 'Save' }));
   await expect.poll(() => calls.find((c) => c.method === 'PUT')?.body).toEqual({ key: 'subscription.grace_days', value: 10 });
+});
+test('a feature is switched for one restaurant with a reason', async () => {
+  const calls = mockApi({ 'GET /admin/restaurants/r1/entitlements': { data: { plan: 'BASIC', subscriptionStatus: 'ACTIVE', features: [{ feature: 'delivery.own', included: false, lowestPlan: 'PRO' }] } }, 'PUT /admin/restaurants/r1/entitlements': { data: { plan: 'BASIC', subscriptionStatus: 'ACTIVE', features: [] } } });
+  renderAt(<RestaurantDetail id="r1" />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Turn on delivery.own' }));
+  await userEvent.type(screen.getByLabelText('Reason'), 'Pilot customer');
+  await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Turn on' }));
+  await expect.poll(() => calls.find((c) => c.method === 'PUT')?.body).toEqual({ feature: 'delivery.own', granted: true, reason: 'Pilot customer' });
+});
+test('a support ticket is marked resolved', async () => {
+  const calls = mockApi({ 'GET /admin/support-tickets': { data: [{ id: 's1', subject: 'Printer', body: 'Prints twice', status: 'OPEN', restaurantName: 'Spice House', createdAt: '2026-12-20T10:00:00Z' }] }, 'POST /admin/support-tickets/s1/status': { data: {} } });
+  renderAt(<SupportQueue />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Mark Printer as resolved' }));
+  await expect.poll(() => calls.find((c) => c.method === 'POST')?.body).toEqual({ status: 'RESOLVED' });
 });

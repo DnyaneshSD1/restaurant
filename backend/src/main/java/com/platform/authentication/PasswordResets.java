@@ -43,7 +43,12 @@ public class PasswordResets {
     public void send(UserAccount user) {
         String token = Secrets.token();
         redis.opsForValue().set(key(token), user.id().toString(), LIFE);
-        messages.email("auth.reset", user.email(), Map.of("link", messages.link("/reset-password", token)));
+        Map<String, String> link = Map.of("link", messages.link("/reset-password", token));
+        if (user.email() != null) {
+            messages.email("auth.reset", user.email(), link);
+        } else {
+            messages.sms("auth.reset", user.phone(), link);
+        }
     }
 
     void confirm(String token, String password) {
@@ -54,7 +59,7 @@ public class PasswordResets {
         }
         UUID id = UUID.fromString(userId);
         passwords.set(id, "newPassword", password);
-        users.markEmailVerified(id);
+        users.find(id).filter(u -> u.email() != null).ifPresent(u -> users.markEmailVerified(id));
         sessions.endAll(id, "PASSWORD_CHANGED");
     }
 

@@ -513,7 +513,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Get a short-lived upload link */
+        /** Store a JPEG or PNG, up to 5 MB. It is checked, resized and cleaned of hidden data */
         post: operations["createUpload"];
         delete?: never;
         options?: never;
@@ -579,7 +579,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Open invitations */
+        get: operations["listInvitations"];
         put?: never;
         /** Invite an employee */
         post: operations["inviteMember"];
@@ -1031,7 +1032,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Add items before the kitchen accepts */
+        /** Add items before the kitchen accepts. The version stops a repeat from adding twice */
         post: operations["addOrderLines"];
         delete?: never;
         options?: never;
@@ -1048,7 +1049,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Move to the next status. The permission depends on the move */
+        /** Move to the next status. Staff need the permission for that move; a customer may cancel their own unconfirmed order */
         post: operations["moveOrder"];
         delete?: never;
         options?: never;
@@ -2078,7 +2079,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Features of one restaurant */
+        get: operations["adminGetEntitlements"];
         /** Override a feature */
         put: operations["adminOverride"];
         post?: never;
@@ -2293,6 +2295,159 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/menu/addon-groups/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Edit an add-on group */
+        put: operations["updateAddonGroup"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/branches/{branchId}/menu-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Branch prices and availability. Items without a row use the defaults */
+        get: operations["listBranchItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/branches/{branchId}/menu": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the branch sells right now, at today’s prices */
+        get: operations["getBranchMenu"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/invitations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Cancel an invitation */
+        delete: operations["revokeInvitation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every permission a role can hold */
+        get: operations["listPermissions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tables/{id}/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** End the visit, so the next guests start afresh */
+        post: operations["clearTable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/qr-codes/{id}/image.png": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The code as PNG */
+        get: operations["getQrPng"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/qr-codes/{id}/image.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The code as PDF */
+        get: operations["getQrPdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/support-tickets/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Answer or resolve a ticket */
+        post: operations["adminSetTicketStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2436,6 +2591,8 @@ export interface components {
             available: boolean;
             /** Format: date-time */
             soldOutUntil?: string;
+            /** Format: uuid */
+            menuItemId?: string;
         };
         BranchSales: {
             /** Format: uuid */
@@ -2664,6 +2821,9 @@ export interface components {
             roleId: string;
             /** Format: date-time */
             expiresAt: string;
+            phone?: components["schemas"]["Phone"];
+            email?: string;
+            roleName: string;
         };
         InvitationAccept: {
             token: string;
@@ -2753,16 +2913,20 @@ export interface components {
             branchIds: string[];
             /** @enum {string} */
             status: "INVITED" | "ACTIVE" | "DEACTIVATED";
+            grants: string[];
+            denials: string[];
+            isMe: boolean;
+            version: number;
         };
         MemberUpdate: {
             /** Format: uuid */
             roleId?: string;
             branchIds?: string[];
-            tableIds?: string[];
             /** @enum {string} */
             status?: "ACTIVE" | "DEACTIVATED";
             grants?: string[];
             denials?: string[];
+            version: number;
         };
         MenuItem: {
             /** Format: uuid */
@@ -2801,6 +2965,8 @@ export interface components {
             addonGroupIds?: string[];
             combo?: components["schemas"]["ComboPart"][];
             schedules?: components["schemas"]["ItemSchedule"][];
+            /** @description Required when editing; 409 if someone saved first. */
+            version?: number;
         };
         MfaVerify: {
             /** Format: uuid */
@@ -2897,6 +3063,8 @@ export interface components {
             allowedNext: ("CREATED" | "CONFIRMED" | "ACCEPTED" | "PREPARING" | "READY" | "OUT_FOR_DELIVERY" | "DELIVERED" | "COMPLETED" | "CANCELLED" | "REJECTED" | "REFUNDED")[];
             /** Format: date-time */
             createdAt: string;
+            notes?: string;
+            statusReason?: string;
         };
         OrderEvent: {
             seq: number;
@@ -2919,6 +3087,11 @@ export interface components {
             addressId?: string;
             notes?: string;
             lines: components["schemas"]["OrderLineInput"][];
+            /**
+             * Format: uuid
+             * @description Staff only. Customers send tableSessionId.
+             */
+            tableId?: string;
         };
         OrderLine: {
             /** Format: uuid */
@@ -2931,6 +3104,8 @@ export interface components {
             instructions?: string;
             /** @enum {string} */
             prep: "WAITING" | "PREPARING" | "PREPARED" | "CANCELLED";
+            /** Format: uuid */
+            menuItemId?: string;
         };
         OrderLineInput: {
             /** Format: uuid */
@@ -3117,12 +3292,15 @@ export interface components {
             logoUrl?: string;
             branchName?: string;
             signInRequired: boolean;
+            /** @description More than one when the code is for the whole restaurant. */
+            branches: components["schemas"]["BranchName"][];
         };
         QrInput: {
             /** Format: uuid */
             branchId?: string;
             /** Format: uuid */
             tableId?: string;
+            /** @description Must be dark enough for phone cameras. */
             foreground?: string;
             logo?: boolean;
         };
@@ -3403,6 +3581,7 @@ export interface components {
             active: boolean;
             /** Format: uuid */
             openSessionId?: string;
+            assignedTo?: string[];
         };
         TableAssignment: {
             membershipIds: string[];
@@ -3439,6 +3618,9 @@ export interface components {
             body: string;
             /** @enum {string} */
             status?: "OPEN" | "WAITING" | "RESOLVED";
+            restaurantName?: string;
+            /** Format: date-time */
+            createdAt?: string;
         };
         Tracking: {
             /** @enum {string} */
@@ -3470,16 +3652,7 @@ export interface components {
         Upload: {
             /** Format: uuid */
             id: string;
-            putUrl: string;
-            /** Format: date-time */
-            expiresAt: string;
-        };
-        UploadInput: {
-            /** @enum {string} */
-            purpose: "LOGO" | "COVER" | "MENU_ITEM";
-            /** @enum {string} */
-            contentType: "image/jpeg" | "image/png" | "image/webp";
-            bytes: number;
+            url: string;
         };
         Variant: {
             /** Format: uuid */
@@ -3500,6 +3673,26 @@ export interface components {
         };
         MyData: {
             [key: string]: unknown;
+        };
+        Permission: {
+            code: string;
+            description: string;
+        };
+        BranchName: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        QrSessionInput: {
+            /**
+             * Format: uuid
+             * @description Only when the greeting lists several branches.
+             */
+            branchId?: string;
+        };
+        TicketStatus: {
+            /** @enum {string} */
+            status: "OPEN" | "WAITING" | "RESOLVED";
         };
     };
     responses: {
@@ -4782,7 +4975,8 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["UploadInput"];
+                "image/jpeg": string;
+                "image/png": string;
             };
         };
         responses: {
@@ -4913,6 +5107,37 @@ export interface operations {
             404: components["responses"]["E404"];
             409: components["responses"]["E409"];
             422: components["responses"]["E422"];
+        };
+    };
+    listInvitations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["Invitation"][];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
         };
     };
     inviteMember: {
@@ -5937,7 +6162,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["QrSessionInput"];
+            };
+        };
         responses: {
             /** @description Success */
             201: {
@@ -6007,6 +6236,9 @@ export interface operations {
                 cursor?: components["parameters"]["Cursor"];
                 limit?: components["parameters"]["Limit"];
                 branchId?: components["parameters"]["BranchId"];
+                /** @description Only orders that still need work. */
+                live?: boolean;
+                status?: "CREATED" | "CONFIRMED" | "ACCEPTED" | "PREPARING" | "READY" | "OUT_FOR_DELIVERY" | "DELIVERED" | "COMPLETED" | "CANCELLED" | "REJECTED" | "REFUNDED";
             };
             header?: never;
             path?: never;
@@ -6115,10 +6347,7 @@ export interface operations {
     addOrderLines: {
         parameters: {
             query?: never;
-            header: {
-                /** @description Made by the client once per action and reused on retry. A repeat returns the first result. */
-                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-            };
+            header?: never;
             path: {
                 id: string;
             };
@@ -8756,6 +8985,39 @@ export interface operations {
             403: components["responses"]["E403"];
         };
     };
+    adminGetEntitlements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["Entitlements"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+        };
+    };
     adminOverride: {
         parameters: {
             query?: never;
@@ -9246,6 +9508,294 @@ export interface operations {
             400: components["responses"]["E400"];
             401: components["responses"]["E401"];
             403: components["responses"]["E403"];
+        };
+    };
+    updateAddonGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddonGroup"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["AddonGroup"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            409: components["responses"]["E409"];
+            422: components["responses"]["E422"];
+        };
+    };
+    listBranchItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                branchId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["BranchItem"][];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+        };
+    };
+    getBranchMenu: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                branchId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["PublicMenu"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+        };
+    };
+    revokeInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Empty"];
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            409: components["responses"]["E409"];
+            422: components["responses"]["E422"];
+        };
+    };
+    listPermissions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["Permission"][];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+        };
+    };
+    clearTable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Empty"];
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            409: components["responses"]["E409"];
+            422: components["responses"]["E422"];
+        };
+    };
+    getQrPng: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description File */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+        };
+    };
+    getQrPdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description File */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+        };
+    };
+    adminSetTicketStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TicketStatus"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["Ticket"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            409: components["responses"]["E409"];
+            422: components["responses"]["E422"];
         };
     };
 }

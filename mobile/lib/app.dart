@@ -11,6 +11,7 @@ import 'core/theme/app_theme.dart';
 import 'features/home/home_screen.dart';
 import 'features/sign_in/form_kit.dart';
 import 'features/sign_in/sign_in_screen.dart';
+import 'features/work/work_screen.dart';
 
 void runPlatformApp(AppKind app) {
   WidgetsFlutterBinding.ensureInitialized();
@@ -42,6 +43,7 @@ class PlatformApp extends StatelessWidget {
             SignedOut() => SignInScreen(session: session),
             NeedsSecondStep(:final challengeId) => SecondStepScreen(session: session, challengeId: challengeId),
             Choosing(:final places) => ChooseScreen(session: session, places: places),
+            SignedIn(:final place) when session.app == AppKind.staff && place.homeScreen != 'DELIVERY' => WorkScreen(key: ValueKey(place.tenantId), session: session, place: place),
             SignedIn(:final place) => HomeScreen(session: session, place: place),
           },
         ),

@@ -40,7 +40,8 @@ class OneTimeCodes {
 
     /** Returns how many seconds the code lasts. */
     int send(String phone, String ip) {
-        limits.check("code-ip", ip, 30, Duration.ofHours(1));
+        // Generous, because every guest on a restaurant's Wi-Fi has the same address. Each number has its own tight limit.
+        limits.check("code-ip", ip, 300, Duration.ofHours(1));
         limits.check("code-pause", phone, 1, Duration.ofSeconds(RESEND_SECONDS));
         limits.check("code-phone", phone, 6, Duration.ofHours(1));
         int seconds = setting("otp.ttl_seconds");
@@ -53,7 +54,7 @@ class OneTimeCodes {
     }
 
     void verify(String phone, String code, String ip) {
-        limits.check("verify-ip", ip, 60, Duration.ofHours(1));
+        limits.check("verify-ip", ip, 600, Duration.ofHours(1));
         Long right = redis.execute(TRY, List.of("code:" + phone, "code-tries:" + phone), fingerprint(phone, code), String.valueOf(setting("otp.max_attempts")));
         if (right == null || right != 1) {
             throw ApiException.field("code", "That code is wrong or has expired.");

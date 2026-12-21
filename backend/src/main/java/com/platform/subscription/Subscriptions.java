@@ -36,6 +36,18 @@ public class Subscriptions {
                 .param(tenantId).param(plan).param(cycle).update();
     }
 
+    /** Opening a branch starts its charge and closing it ends it. One plan covers every branch. */
+    public void setBilled(JdbcClient jdbc, UUID tenantId, UUID branchId, boolean billed) {
+        if (billed) {
+            jdbc.sql("""
+                    INSERT INTO subscription_branch (tenant_id, subscription_id, branch_id)
+                    SELECT tenant_id, id, ? FROM subscription WHERE tenant_id = ? AND status <> 'CANCELLED'
+                    ON CONFLICT (tenant_id, branch_id) WHERE removed_at IS NULL DO NOTHING""").param(branchId).param(tenantId).update();
+        } else {
+            jdbc.sql("UPDATE subscription_branch SET removed_at = now() WHERE tenant_id = ? AND branch_id = ? AND removed_at IS NULL").param(tenantId).param(branchId).update();
+        }
+    }
+
     @Scheduled(fixedDelayString = "${platform.subscription.check-ms:300000}", initialDelayString = "${platform.subscription.check-ms:300000}")
     void onSchedule() {
         try {

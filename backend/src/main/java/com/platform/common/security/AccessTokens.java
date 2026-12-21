@@ -49,7 +49,7 @@ public class AccessTokens {
         JwtClaimsSet.Builder claims = JwtClaimsSet.builder().issuer(ISSUER).subject(a.userId().toString())
                 .issuedAt(now).expiresAt(now.plus(LIFETIME))
                 .claim("sid", a.sessionId().toString()).claim("kind", a.kind().name())
-                .claim("perms", List.copyOf(a.permissions()))
+                .claim("all", a.allBranches()).claim("perms", List.copyOf(a.permissions()))
                 .claim("branches", a.branchIds().stream().map(UUID::toString).toList());
         if (a.homeScreen() != null) {
             claims.claim("home", a.homeScreen());
@@ -66,6 +66,6 @@ public class AccessTokens {
         return new Actor(UUID.fromString(t.getSubject()), UUID.fromString(t.getClaimAsString("sid")),
                 Actor.Kind.valueOf(t.getClaimAsString("kind")), tenant == null ? null : UUID.fromString(tenant),
                 t.getClaimAsString("restaurant"), t.getClaimAsString("role"), t.getClaimAsString("home"),
-                Set.copyOf(t.getClaimAsStringList("perms")), branches);
+                Set.copyOf(t.getClaimAsStringList("perms")), Boolean.TRUE.equals(t.getClaimAsBoolean("all")), branches);
     }
 }

@@ -10,7 +10,8 @@ export function SignOut() {
   const signOut = useMutation({
     mutationFn: () => body(api.POST('/auth/sign-out')),
     // Leave even if the call fails: nobody should be stuck signed in on a shared tablet.
-    onSettled: () => { queries.clear(); void navigate('/login', { replace: true }); },
+    // Forget everything only after the page has gone, or its guard would redirect at the same time.
+    onSettled: async () => { await navigate('/login', { replace: true }); queries.clear(); },
   });
   return <button type="button" disabled={signOut.isPending} onClick={() => signOut.mutate()} className="min-h-12 px-3 text-left font-semibold underline">Sign out</button>;
 }
@@ -35,5 +36,9 @@ export function Shell({ me, name, links, children }: { me: Me; name: string; lin
     </div>
   );
 }
-export const platformLinks: [string, string][] = [['/super-admin/dashboard', 'Overview'], ['/super-admin/registrations', 'Registrations'], ['/super-admin/restaurants', 'Restaurants'], ['/super-admin/audit-log', 'Audit log'], ['/super-admin/settings', 'Settings']];
-export const portalLinks: [string, string][] = [['/restaurant/dashboard', 'Overview']];
+export const platformLinks: [string, string][] = [['/super-admin/dashboard', 'Overview'], ['/super-admin/registrations', 'Registrations'], ['/super-admin/restaurants', 'Restaurants'], ['/super-admin/support', 'Support'], ['/super-admin/audit-log', 'Audit log'], ['/super-admin/settings', 'Settings']];
+/** Links people cannot use are left out. The API checks every call in any case. */
+export const portalLinks = (me: Me): [string, string][] => ([
+  ['/restaurant/dashboard', 'Overview', 'restaurant.manage'], ['/restaurant/orders', 'Orders', 'order.view'], ['/restaurant/tables', 'Tables and QR', 'table.view'], ['/restaurant/menu', 'Menu', 'menu.manage'],
+  ['/restaurant/employees', 'Employees', 'member.view'], ['/restaurant/branches', 'Branches', 'branch.manage'], ['/restaurant/settings', 'Settings', 'restaurant.manage'], ['/restaurant/audit-log', 'Audit log', 'audit.view'], ['/restaurant/support', 'Support', 'restaurant.manage'],
+] as const).filter(([to, , needs]) => me.permissions.includes(needs) || (to === '/restaurant/dashboard' && me.experience.homeScreen === 'PORTAL')).map(([to, label]) => [to, label]);

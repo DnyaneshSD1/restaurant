@@ -33,7 +33,8 @@ class SecurityConfig {
 
     static boolean isPublic(HttpServletRequest request) {
         String path = request.getRequestURI();
-        return path.startsWith(API) && PUBLIC.contains(path.substring(API.length()));
+        return path.startsWith(API) && (PUBLIC.contains(path.substring(API.length()))
+                || "GET".equals(request.getMethod()) && path.matches(API + "/qr/[\\w-]{1,64}"));
     }
 
     @Bean

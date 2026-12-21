@@ -7,11 +7,12 @@ import 'support/fake_server.dart';
 
 void main() {
   late FakeServer server;
-  setUp(() => server = FakeServer());
+  setUp(() => openWork(server = FakeServer()));
 
   Future<Session> open(WidgetTester tester, AppKind app, {String? saved}) async {
     final session = server.session(app, saved);
     await tester.pumpWidget(PlatformApp(session: session));
+    addTearDown(() async => tester.pumpWidget(const SizedBox())); // stops the timers
     await session.resume();
     await tester.pumpAndSettle();
     return session;
@@ -70,7 +71,7 @@ void main() {
     await tester.tap(find.text('Sign in'));
     await tester.pumpAndSettle();
     expect(find.text('Spice House'), findsOneWidget);
-    expect(find.textContaining('signed in as Waiter'), findsOneWidget);
+    expect(find.text('Free, 4 seats'), findsOneWidget);
   });
 
   testWidgets('a wrong password shows the message and the form still works', (tester) async {
@@ -100,7 +101,8 @@ void main() {
     await tester.tap(find.text('Biryani Point'));
     await tester.pumpAndSettle();
     expect(server.bodyOf(1), {'kind': 'STAFF', 'tenantId': 'id-Biryani Point'});
-    expect(find.textContaining('signed in as Chef'), findsOneWidget);
+    expect(find.text('Biryani Point'), findsOneWidget);
+    expect(find.text('Free, 4 seats'), findsOneWidget);
   });
 
   testWidgets('two-step sign-in asks for a code', (tester) async {
@@ -139,7 +141,13 @@ void main() {
     await tester.tap(find.text('Sign out'));
     await tester.pumpAndSettle();
     expect(find.text('Staff sign-in'), findsOneWidget);
-    expect(server.bodyOf(1), {'refreshToken': 'refresh-1'});
+    expect(server.bodyOf(server.paths.indexOf('/auth/sign-out')), {'refreshToken': 'refresh-1'});
+  });
+
+  testWidgets('delivery staff are told that their screens come later', (tester) async {
+    server.on('POST /auth/refresh', data: signedIn(job('Spice House', 'Delivery staff', screen: 'DELIVERY')));
+    await open(tester, AppKind.staff, saved: 'saved');
+    expect(find.textContaining('Delivery screens are not open yet'), findsOneWidget);
   });
 
   for (final brightness in Brightness.values) {

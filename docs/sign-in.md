@@ -11,7 +11,7 @@
 
 One match opens at once; several show a chooser that lists only real ones. If two-step sign-in is on, every way into a restaurant asks for it, including the one-time code. Super Admin opens only with email, password and two-step sign-in, which must be set up at the first sign-in.
 
-## A customer scanning a table (built in Phase 3)
+## A customer scanning a table
 
 ```mermaid
 sequenceDiagram
@@ -38,7 +38,7 @@ sequenceDiagram
 
 | What | Limit |
 |---|---|
-| One-time codes | 1 in 30 seconds, 6 an hour for a number, 30 an hour from an address |
+| One-time codes | 1 in 30 seconds, 6 an hour for a number, 300 an hour from an address, because guests on one Wi-Fi share it |
 | Wrong guesses of a code | 5, then it is cancelled |
 | Passwords | 10 tries in 15 minutes for an account, 60 from an address |
 | Two-step codes | 10 in 15 minutes; each code works once |

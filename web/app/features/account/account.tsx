@@ -131,7 +131,8 @@ function MyData() {
   });
   const erase = useMutation({
     mutationFn: () => body(api.DELETE('/me')),
-    onSuccess: () => { queries.clear(); void navigate('/', { replace: true }); },
+    // Leave first. Forgetting the person while this page is open would send them to sign-in instead.
+    onSuccess: async () => { await navigate('/', { replace: true }); queries.clear(); },
   });
   return (
     <Section title="My data">

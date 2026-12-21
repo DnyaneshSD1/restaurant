@@ -127,6 +127,28 @@ SELECT t.refused('Super Admin opening a restaurant with no real reason', format(
 UPDATE tenant SET status = 'ACTIVE' WHERE id = :C;
 INSERT INTO subscription (tenant_id, plan_code, cycle, status, period_start, period_end) VALUES (:C,'BASIC','MONTHLY','TRIAL',now(),now()+interval '14 days');
 SELECT t.ok('Super Admin can approve and start a trial', (SELECT status = 'ACTIVE' FROM tenant WHERE id = :C));
+
+-- Phase 3: branches, QR codes and customer lookups
+RESET ROLE;
+UPDATE branch SET status = 'OPEN' WHERE id = :A;
+SET LOCAL ROLE app_user;
+SELECT set_config('app.tenant_id', '', true), set_config('app.user_id', :C, true);
+SELECT t.ok('an open branch resolves to its restaurant', (SELECT tenant_id = :A FROM resolve_branch(:A)));
+SELECT t.ok('a closed one resolves to nothing', (SELECT count(*) = 0 FROM resolve_branch(:B)));
+SELECT t.ok('nobody can look up another person''s order', (SELECT count(*) = 0 FROM resolve_my_order(:A)));
+SELECT set_config('app.tenant_id', :A, true);
+SELECT t.refused('a picture filed under another restaurant', format('INSERT INTO upload (tenant_id, object_key, width, height, bytes, created_by) VALUES (%L,''k'',1,1,1,%L)', :B, :C));
+INSERT INTO menu_item_variant (tenant_id, menu_item_id, name, price_paise) VALUES (:A,:A,'Half',8000);
+SELECT t.refused('two sizes with one name', format('INSERT INTO menu_item_variant (tenant_id, menu_item_id, name, price_paise) VALUES (%L,%L,''half'',9000)', :A, :A));
+UPDATE menu_item_variant SET archived_at = now();
+INSERT INTO menu_item_variant (tenant_id, menu_item_id, name, price_paise) VALUES (:A,:A,'Half',9000);
+SELECT t.ok('a removed size can be added again', (SELECT count(*) = 2 FROM menu_item_variant));
+SELECT t.refused('two live QR codes for one table', format('INSERT INTO qr_code (tenant_id, branch_id, table_id, public_id) VALUES (%L,%L,%L,''qr-cccccccccccccccccccccc'')', :A, :A, :A));
+INSERT INTO tax_registration (tenant_id, legal_name, gstin, state_code, scheme) VALUES (:A, 'One Company', '29ZZZZZ9999Z1Z9', '29', 'REGULAR');
+SELECT t.refused('one GSTIN twice at one restaurant', format('INSERT INTO tax_registration (tenant_id, legal_name, gstin, state_code, scheme) VALUES (%L, ''Again'', ''29ZZZZZ9999Z1Z9'', ''29'', ''REGULAR'')', :A));
+SELECT set_config('app.tenant_id', :B, true);
+INSERT INTO tax_registration (tenant_id, legal_name, gstin, state_code, scheme) VALUES (:B, 'One Company', '29ZZZZZ9999Z1Z9', '29', 'REGULAR');
+SELECT t.ok('two brands of one company share a GSTIN', (SELECT count(*) = 1 FROM tax_registration WHERE gstin = '29ZZZZZ9999Z1Z9'));
 RESET ROLE;
 SELECT t.ok('yearly savings: 189, 189, 389, 489 rupees', (SELECT array_agg((m.per_branch_paise*12 - a.per_branch_paise)/100 ORDER BY p.rank) = ARRAY[189,189,389,489]::bigint[]
   FROM plan p JOIN plan_price m ON m.plan_code = p.code AND m.cycle='MONTHLY' JOIN plan_price a ON a.plan_code = p.code AND a.cycle='ANNUAL'));

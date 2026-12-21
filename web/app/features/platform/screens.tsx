@@ -2,31 +2,15 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { QueryView } from '~/components/query-view';
-import { Button, Dialog, Field, Notice } from '~/components/ui';
+import { Button, Field, Notice } from '~/components/ui';
 import { RegistrationForm } from '~/features/registration/registration-form';
 import { api, body, unwrap, type Schemas } from '~/lib/api';
 import { formatMoney } from '~/lib/format';
-import { PagedList } from './paged';
+import { ReasonDialog } from '~/components/reason-dialog';
+import { when } from '~/lib/format';
+import { PagedList } from '~/components/paged';
 
-const when = (iso: string) => new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' }).format(new Date(iso));
 const Title = ({ children }: { children: string }) => <h1 className="mb-6 text-3xl font-bold">{children}</h1>;
-
-/** Every risky action asks for a reason, which goes to the audit log. */
-function ReasonDialog({ title, text, label, danger, min = 3, act, onClose, onDone }: { title: string; text: string; label: string; danger?: boolean; min?: number; act: (reason: string) => Promise<unknown>; onClose: () => void; onDone: () => void }) {
-  const [reason, setReason] = useState('');
-  const go = useMutation({ mutationFn: () => act(reason.trim()), onSuccess: onDone });
-  return (
-    <Dialog title={title} onClose={onClose}>
-      <p>{text}</p>
-      {go.isError && <Notice tone="error">{go.error.message}</Notice>}
-      <Field label="Reason" hint={`At least ${min} characters. Kept in the audit log.`} value={reason} onChange={(e) => setReason(e.target.value)} />
-      <div className="flex gap-3">
-        <Button look={danger ? 'danger' : 'primary'} busy={go.isPending} disabled={reason.trim().length < min} onClick={() => go.mutate()}>{label}</Button>
-        <Button look="secondary" onClick={onClose}>Cancel</Button>
-      </div>
-    </Dialog>
-  );
-}
 
 export function Overview() {
   const q = useQuery({ queryKey: ['admin', 'overview'], queryFn: () => unwrap(api.GET('/admin/overview')) });
@@ -78,40 +62,34 @@ export function Registrations() {
   );
 }
 
-type Action = { kind: 'status'; to: 'ACTIVE' | 'SUSPENDED'; r: Schemas['Restaurant'] } | { kind: 'open'; r: Schemas['Restaurant'] };
+type Action = { to: 'ACTIVE' | 'SUSPENDED'; r: Schemas['Restaurant'] };
 const statusWords = { PENDING: 'Waiting for approval', ACTIVE: 'Active', SUSPENDED: 'Suspended', CLOSED: 'Closed', REJECTED: 'Rejected' };
 
 export function Restaurants() {
   const queries = useQueryClient();
   const [action, setAction] = useState<Action | null>(null);
-  const [opened, setOpened] = useState('');
   return (
     <>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-3xl font-bold">Restaurants</h1>
         <Link to="/super-admin/restaurants/new" className="flex min-h-12 items-center rounded-control bg-accent px-5 font-semibold text-on-accent">Add a restaurant</Link>
       </div>
-      {opened && <div className="mb-4"><Notice tone="success">{opened}</Notice></div>}
       <PagedList<Schemas['Restaurant']> queryKey={['admin', 'restaurants']} empty="No restaurants yet."
         load={(cursor) => body(api.GET('/admin/restaurants', { params: { query: { cursor } } }))}>
         {(r) => (
           <li key={r.id} className="flex flex-wrap items-center justify-between gap-4 py-4">
-            <div><h2 className="text-lg font-bold">{r.name}</h2><p className="text-ink-soft">{statusWords[r.status]}, {r.slug}</p></div>
+            <div><h2 className="text-lg font-bold"><Link to={`/super-admin/restaurants/${r.id}`} className="underline">{r.name}</Link></h2><p className="text-ink-soft">{statusWords[r.status]}, {r.slug}</p></div>
             <div className="flex gap-3">
-              {r.status === 'ACTIVE' && <Button look="secondary" onClick={() => setAction({ kind: 'open', r })} aria-label={`Open data for ${r.name}`}>Open data</Button>}
-              {r.status === 'ACTIVE' && <Button look="danger" onClick={() => setAction({ kind: 'status', to: 'SUSPENDED', r })} aria-label={`Suspend ${r.name}`}>Suspend</Button>}
-              {r.status === 'SUSPENDED' && <Button onClick={() => setAction({ kind: 'status', to: 'ACTIVE', r })} aria-label={`Reactivate ${r.name}`}>Reactivate</Button>}
+              {r.status === 'ACTIVE' && <Button look="danger" onClick={() => setAction({ to: 'SUSPENDED', r })} aria-label={`Suspend ${r.name}`}>Suspend</Button>}
+              {r.status === 'SUSPENDED' && <Button onClick={() => setAction({ to: 'ACTIVE', r })} aria-label={`Reactivate ${r.name}`}>Reactivate</Button>}
             </div>
           </li>
         )}
       </PagedList>
-      {action?.kind === 'status' && <ReasonDialog key="s" title={`${action.to === 'ACTIVE' ? 'Reactivate' : 'Suspend'} ${action.r.name}?`} danger={action.to === 'SUSPENDED'}
+      {action && <ReasonDialog title={`${action.to === 'ACTIVE' ? 'Reactivate' : 'Suspend'} ${action.r.name}?`} danger={action.to === 'SUSPENDED'}
         text={action.to === 'ACTIVE' ? 'Staff can sign in and orders resume.' : 'Staff are signed out and ordering stops at once.'} label={action.to === 'ACTIVE' ? 'Reactivate' : 'Suspend'}
         act={(reason) => unwrap(api.POST('/admin/restaurants/{id}/status', { params: { path: { id: action.r.id } }, body: { status: action.to, reason } }))}
         onClose={() => setAction(null)} onDone={() => { setAction(null); void queries.invalidateQueries({ queryKey: ['admin'] }); }} />}
-      {action?.kind === 'open' && <ReasonDialog key="o" title={`Open data for ${action.r.name}?`} text="Access lasts a short time. The restaurant can see who opened it, and why." label="Open" min={10}
-        act={async (reason) => setOpened(`${action.r.name} is open to you until ${when((await unwrap(api.POST('/admin/access-grants', { body: { tenantId: action.r.id, reason } }))).expiresAt)}.`)}
-        onClose={() => setAction(null)} onDone={() => setAction(null)} />}
     </>
   );
 }
@@ -191,5 +169,63 @@ function SettingRow({ setting }: { setting: Schemas['Setting'] }) {
       )}
       {save.isError && <Notice tone="error">{save.error.message}</Notice>}
     </li>
+  );
+}
+
+const plans = { BASIC: 'Basic', PRO: 'Pro', ELITE: 'Elite', ELITE_PLUS: 'Elite Plus' };
+export function RestaurantDetail({ id }: { id: string }) {
+  const queries = useQueryClient();
+  const key = ['admin', 'entitlements', id];
+  const q = useQuery({ queryKey: key, queryFn: () => unwrap(api.GET('/admin/restaurants/{id}/entitlements', { params: { path: { id } } })) });
+  const [changing, setChanging] = useState<Schemas['Entitlement'] | null>(null);
+  return (
+    <div className="max-w-3xl">
+      <Title>Features</Title>
+      <QueryView query={q}>{(e) => (
+        <>
+          <p className="mb-4 text-ink-soft">{plans[e.plan]} plan. A change here applies to this restaurant only, whatever its plan says.</p>
+          <ul className="divide-y divide-line border-y border-line">
+            {e.features.map((f) => (
+              <li key={f.feature} className="flex min-h-16 flex-wrap items-center justify-between gap-3 py-2">
+                <span><strong>{f.feature}</strong><span className="block text-ink-soft">{f.included ? 'On' : 'Off'}{f.monthlyLimit !== undefined && `, ${f.usedThisMonth ?? 0} of ${f.monthlyLimit} used this month`}</span></span>
+                <Button look="secondary" aria-label={`Turn ${f.included ? 'off' : 'on'} ${f.feature}`} onClick={() => setChanging(f)}>{f.included ? 'Turn off' : 'Turn on'}</Button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}</QueryView>
+      {changing && <ReasonDialog title={`Turn ${changing.included ? 'off' : 'on'} ${changing.feature}?`} text="This works at once and stays until you change it back." label={changing.included ? 'Turn off' : 'Turn on'} danger={changing.included}
+        act={(reason) => unwrap(api.PUT('/admin/restaurants/{id}/entitlements', { params: { path: { id } }, body: { feature: changing.feature, granted: !changing.included, reason } }))}
+        onClose={() => setChanging(null)} onDone={() => { setChanging(null); void queries.invalidateQueries({ queryKey: key }); }} />}
+    </div>
+  );
+}
+
+const ticketWords = { OPEN: 'Open', WAITING: 'Waiting for the restaurant', RESOLVED: 'Resolved' };
+export function SupportQueue() {
+  const queries = useQueryClient();
+  const move = useMutation({
+    mutationFn: ({ id, status }: { id: string; status: Schemas['TicketStatus']['status'] }) => unwrap(api.POST('/admin/support-tickets/{id}/status', { params: { path: { id } }, body: { status } })),
+    onSuccess: () => queries.invalidateQueries({ queryKey: ['admin', 'tickets'] }),
+  });
+  return (
+    <>
+      <Title>Support</Title>
+      {move.isError && <Notice tone="error">{move.error.message}</Notice>}
+      <PagedList<Schemas['Ticket']> queryKey={['admin', 'tickets']} empty="No tickets yet." load={(cursor) => body(api.GET('/admin/support-tickets', { params: { query: { cursor } } }))}>
+        {(t) => (
+          <li key={t.id} className="space-y-2 py-4">
+            <h2 className="text-lg font-bold">{t.subject}</h2>
+            <p className="text-ink-soft">{t.restaurantName}, {when(t.createdAt!)}, {ticketWords[t.status!]}</p>
+            <p className="max-w-prose whitespace-pre-line break-words">{t.body}</p>
+            <div className="flex flex-wrap gap-3">
+              {(['OPEN', 'WAITING', 'RESOLVED'] as const).filter((s) => s !== t.status).map((status) => (
+                <Button key={status} look="secondary" busy={move.isPending && move.variables.id === t.id} aria-label={`Mark ${t.subject} as ${ticketWords[status].toLowerCase()}`} onClick={() => move.mutate({ id: t.id!, status })}>{ticketWords[status]}</Button>
+              ))}
+            </div>
+          </li>
+        )}
+      </PagedList>
+    </>
   );
 }

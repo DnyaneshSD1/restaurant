@@ -15,7 +15,7 @@ export function Button({ look = 'primary', busy, className = '', children, ...pr
   );
 }
 
-const control = 'mt-1 block min-h-12 w-full rounded-control border bg-surface px-3 text-base text-ink';
+const control = 'mt-1 block min-h-12 w-full rounded-control border bg-surface px-3 text-base text-ink file:mr-3 file:min-h-11 file:border-0 file:bg-transparent file:font-semibold file:text-ink';
 
 function Wrap({ id, label, hint, error, children }: { id: string; label: string; hint?: string; error?: string; children: ReactNode }) {
   return (
@@ -62,14 +62,29 @@ export function Loading({ label = 'Loading', rows = 3 }: { label?: string; rows?
 }
 
 /** A question that interrupts. Escape and Cancel both close it without acting. */
-export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Dialog({ title, wide, onClose, children }: { title: string; wide?: boolean; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
   useEffect(() => { ref.current?.showModal(); }, []);
   return (
-    <dialog ref={ref} aria-labelledby={id} onClose={onClose} className="m-auto w-[min(30rem,calc(100vw-2rem))] rounded-card border border-line bg-surface p-6 text-ink backdrop:bg-black/60">
+    <dialog ref={ref} aria-labelledby={id} onClose={onClose} className={`m-auto ${wide ? 'w-[min(46rem,calc(100vw-2rem))]' : 'w-[min(30rem,calc(100vw-2rem))]'} rounded-card border border-line bg-surface p-6 text-ink backdrop:bg-black/60`}>
       <h2 id={id} className="text-xl font-bold">{title}</h2>
       <div className="mt-3 space-y-4">{children}</div>
     </dialog>
   );
 }
+
+export function Check({ label, hint, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: string }) {
+  return (
+    <label className="flex min-h-12 items-center gap-3">
+      <input type="checkbox" {...props} className="size-6 shrink-0 accent-accent" />
+      <span>{label}{hint && <span className="block text-sm text-ink-soft">{hint}</span>}</span>
+    </label>
+  );
+}
+
+export const PageTitle = ({ children, action }: { children: ReactNode; action?: ReactNode }) => (
+  <div className="mb-6 flex flex-wrap items-center justify-between gap-4"><h1 className="text-3xl font-bold">{children}</h1>{action}</div>
+);
+
+export const linkButton = 'inline-flex min-h-12 items-center rounded-control border border-line bg-surface px-5 font-semibold';

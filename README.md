@@ -1,6 +1,6 @@
 # Restaurant platform
 
-Multi-tenant ordering, kitchen, billing and stock for restaurants in India. Phase 2 of 10: sign-in, onboarding and Super Admin.
+Multi-tenant ordering, kitchen, billing and stock for restaurants in India. Phase 3 of 10: branches, employees, menu, tables, QR codes and orders.
 
 | Folder | What it holds |
 |---|---|

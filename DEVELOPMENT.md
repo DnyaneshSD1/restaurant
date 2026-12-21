@@ -9,6 +9,8 @@ cp .env.example .env                      # then change the passwords and keys
 docker compose --profile app up --build   # everything, at http://localhost:8000
 ```
 
+Pictures go to a stand-in for S3 at http://localhost:9090. On AWS, set `STORAGE_BUCKET`, `STORAGE_REGION` and `MEDIA_ORIGIN` (the address browsers load pictures from, such as a CDN) and give the API's role access to the bucket; no keys are configured.
+
 Every email and text message lands in the local inbox at http://localhost:8025. Sign-in codes go to `<number>@sms.local`.
 
 The first Super Admin is created by an operator, then sets a password through **Forgot password**:
@@ -43,10 +45,11 @@ flutter run -t lib/main_staff.dart --dart-define=API_ORIGIN=http://10.0.2.2:8000
 
 | To change | Do this |
 |---|---|
-| The database | Add a new `V12__...sql`; never edit one that has been released. Add a rule to `db/tests`. Run `python3 tools/generate_docs.py` |
+| The database | Add a new `V13__...sql`; never edit one that has been released. Add a rule to `db/tests`. Run `python3 tools/generate_docs.py` |
 | A plan, feature or permission | Same: these are rows, so they need a migration |
 | The API | Edit `api/openapi.yaml` first, then `cd web && npm run api:types`. `ContractTest` fails if code and contract differ |
 | A restaurant endpoint | Reach data through `TenantTransactions`. Add `@PreAuthorize` for the permission and `@RequiresFeature` for the plan feature |
+| A query on orders, or on people | Add `tenant_id = current_tenant()`. Row-level security also lets a person read their own records elsewhere |
 | A colour or size | Edit `tokens/tokens.json`, then `cd web && npm run tokens`. Poor contrast fails the build |
 
 ## Test it

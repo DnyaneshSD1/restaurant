@@ -4,53 +4,60 @@ Updated 20 December 2026. A feature is complete only when its backend, frontend,
 
 | Phase | State |
 |---|---|
-| 1. Architecture and foundation | Complete. CI passed |
-| 2. Sign-in, tenancy and entitlements | Built and tested. Closes when CI passes |
-| 3. Core restaurant operations | Next |
+| 1. Architecture and foundation | Complete |
+| 2. Sign-in, tenancy and entitlements | Complete |
+| 3. Core restaurant operations | Built and tested. Closes when CI passes |
+| 4. Kitchen, waiter and live updates | Next |
 
-## Phase 2
+Phase 3's exit test, "an owner sets up a branch, menu, tables and QR codes, and places a test order", runs as a browser journey against the real API (`web/e2e/restaurant.spec.ts`).
+
+## Phase 3
 
 | Feature | Backend | Web | Apps |
 |---|---|---|---|
-| Sign-in by code, email, staff password and invitation | Done | Done | Code and staff password |
-| Two-step sign-in and recovery codes | Done | Done | Sign-in only; set up on the web |
-| Sessions: refresh, sign out, end other devices | Done | Done | Refresh and sign out |
-| Password reset | Done | Done | On the web |
-| Consent, data export, erasure | Done | Done | On the web |
-| Registration and approval | Done | Done | Not planned |
-| Super Admin: restaurants, status, access, audit, settings, flags | Done | Done | Not planned |
-| Feature overrides for one restaurant | Done | **No screen yet** | Not planned |
-| Restaurant audit log | Done | **No screen yet** | Not planned |
-| Plan and permission checks on every endpoint | Done | Locked features shown | Arrives with the features |
-| Trial, grace period and expiry | Done | Shown to the owner | Not planned |
-| Outbox relay to Kafka | Done | Not needed | Not needed |
+| Restaurant profile, logo and cover | Done | Done | Not planned |
+| Branches, opening hours, GST registrations | Done | Done | Not planned |
+| Employees, invitations, roles and permissions | Done | Done | Not planned |
+| Menu: categories, sizes, add-ons, combos, happy hours, pictures | Done | Done | Read by staff |
+| Stock and price for one branch | Done | Done | Shown to staff |
+| Menu import and export (CSV) | Done | Done | Not planned |
+| Tables and waiter assignments | Done | Done | Tables; assignments on the web |
+| QR codes as a picture or a card to print | Done | Done | Not planned |
+| Guests order from a QR code | Done | Done | Phase 7; the QR opens the website |
+| Employees take orders, add items, move and cancel them | Done | Done | Done in the staff app |
+| Order history | Done | Done | On the web |
+| Support tickets | Done | Done | Not planned |
+| Audit log, feature overrides for one restaurant | Done | Done | Not planned |
+
+Left for their own phases: delivery orders (5), bills, payments and refunds (6), live updates instead of asking every 5 seconds (4).
 
 ## Tests
 
 | Where | Count | What |
 |---|---|---|
-| Database | 50 | Isolation, order rules, money, stock, erasure |
-| Backend | 84 | Over HTTP with real PostgreSQL, Redis and Kafka |
-| Web | 48 | Screens and client |
-| Browser, end to end | 5 journeys at 2 sizes | Real website and API, with accessibility checks |
-| Mobile | 38 | Client, session and screens |
+| Database | 59 | Isolation, order rules, money, stock, erasure |
+| Backend | 131 | Over HTTP with real PostgreSQL and Redis, and an in-process Kafka |
+| Web | 75 | Screens and client |
+| Browser, end to end | 7 journeys at 2 sizes | Real website and API, with accessibility checks |
+| Mobile | 51 | Client, session, sign-in and work screens |
 
 ## Needed from outside
 
-1. **An SMS provider.** None is connected: `SmsGateway` has only a local version, so codes cannot be sent in production. It needs a registered sender and approved templates.
+1. **An SMS provider**, before any guest can order: the menu opens only after a code. `SmsGateway` has only a local version. It needs a registered sender and approved templates.
 2. **An email provider** (SMTP settings) and a sending domain.
-3. A chartered accountant's opinion on discovery and GST, and Zomato and Swiggy partner access.
-
-## Next: Phase 3
-
-Branches, tax registrations and the setup wizard; employees and invitations; menu; tables and QR codes; orders. JPA arrives here: Phase 2 is mostly single statements and row locks, which plain SQL states more clearly.
+3. **An S3 bucket** and, ideally, a CDN address for pictures.
+4. A chartered accountant's opinion on discovery and GST, and Zomato and Swiggy partner access.
 
 ## Known limits and debt
 
-- Opening a restaurant as Super Admin records the reason and the end time. There are no restaurant screens to open yet, so it gives no view of data until Phase 3.
-- Emails are sent right after the change is saved. If the mail server is down the failure is logged and the link must be requested again. Retries arrive with the notification module in Phase 4.
-- Super Admin cannot yet list or cancel open invitations.
+- The staff app's screens are tested against a pretend server. The apps have not run on a phone or emulator yet.
+- Pictures are tested with a pretend S3 server, not with a real bucket.
+- Super Admin can record access to a restaurant through the API, but there is no screen to look inside one yet, so its button is gone until there is.
+- The printed QR card uses the fonts built into PDF, which hold Latin letters only. A restaurant or table name in another script is left off the card.
+- A guest's order waits for an employee to confirm it. There is no sound or push message yet; those arrive in Phase 4.
+- The orders screen shows up to 100 open orders at once.
+- Changed permissions reach a signed-in employee within 10 minutes. Switching someone off works at once.
+- Emails are sent right after the change is saved. If the mail server is down the failure is logged and the link must be requested again. Retries arrive in Phase 4.
 - Docker images and the full compose setup have not been started by me; the configuration is validated.
 - No content security policy on the website yet.
-- The apps have not run on a phone or emulator yet.
 - Password, lockout and privacy rules need a security review before a pilot.

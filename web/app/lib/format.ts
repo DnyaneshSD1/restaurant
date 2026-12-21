@@ -14,3 +14,12 @@ export function minutesSince(iso: string, now: Date): number {
 export function formatTime(iso: string, timeZone = 'Asia/Kolkata'): string {
   return new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit', timeZone }).format(new Date(iso));
 }
+
+export const when = (iso: string) => new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' }).format(new Date(iso));
+
+/** People type rupees. Works on the text, because 1.1 * 100 is not 110 to a computer. */
+export function toPaise(rupees: string): number | null {
+  const m = /^(\d{1,7})(?:\.(\d{1,2}))?$/.exec(rupees.replace(/[₹,\s]/g, ''));
+  return m ? Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0')) : null;
+}
+export const toRupees = (paise: number) => (paise % 100 === 0 ? String(paise / 100) : (paise / 100).toFixed(2));

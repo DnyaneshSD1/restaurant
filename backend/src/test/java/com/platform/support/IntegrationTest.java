@@ -21,7 +21,7 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest(properties = "platform.relay.enabled=false")
 @AutoConfigureMockMvc
 @ContextConfiguration(initializers = Infrastructure.class)
-@Import(SentMessages.Config.class)
+@Import({SentMessages.Config.class, MemoryStore.Config.class})
 public abstract class IntegrationTest {
     protected static final String PASSWORD = "a long test sentence";
     private static final AtomicInteger NEXT = new AtomicInteger((int) (System.currentTimeMillis() / 1000 % 80_000_000));

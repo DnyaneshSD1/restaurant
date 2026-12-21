@@ -43,15 +43,16 @@ class ApiClient {
   Future<Json>? _refreshing;
 
   Future<Object?> get(String path) => _send('GET', path, null);
-  Future<Object?> post(String path, [Json? body]) => _send('POST', path, body);
+  /// [key] makes a repeat safe: the server returns the first result instead of acting twice.
+  Future<Object?> post(String path, [Json? body, String? key]) => _send('POST', path, body, key);
 
-  Future<Object?> _send(String method, String path, Json? body) async {
-    var response = await _once(method, path, body);
+  Future<Object?> _send(String method, String path, Json? body, [String? key]) async {
+    var response = await _once(method, path, body, key);
     // On the sign-in calls a 401 means a wrong password, except when choosing a place.
     final mayRefresh = !path.startsWith('/auth/') || path == '/auth/experience';
     if (response.statusCode == 401 && mayRefresh) {
       await refresh();
-      response = await _once(method, path, body);
+      response = await _once(method, path, body, key);
     }
     return _data(response);
   }
@@ -87,11 +88,12 @@ class ApiClient {
     await tokens.clear();
   }
 
-  Future<http.Response> _once(String method, String path, Json? body) async {
+  Future<http.Response> _once(String method, String path, Json? body, [String? key]) async {
     final request = http.Request(method, Uri.parse('$origin/api/v1$path'))
       ..headers.addAll({
         'X-Client': 'app',
         'User-Agent': 'RestaurantPlatform/1.0 (${defaultTargetPlatform == TargetPlatform.iOS ? 'iOS' : 'Android'})',
+        if (key != null) 'Idempotency-Key': key,
         if (_access != null) 'Authorization': 'Bearer $_access',
       });
     if (body != null) {
