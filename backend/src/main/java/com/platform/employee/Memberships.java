@@ -89,4 +89,16 @@ public class Memberships implements StaffExperiences {
                    AND NOT EXISTS (SELECT 1 FROM membership_permission g WHERE g.membership_id = m.id AND g.permission_code = :p AND NOT g.granted)
                  ORDER BY m.user_id""").param("branch", branchId).param("p", permission).query(UUID.class).list();
     }
+
+    /** Whether an active member has a permission, at a branch or (with branchId null) anywhere. Grants and removals on the person count. */
+    public boolean has(JdbcClient connection, UUID membershipId, UUID branchId, String permission) {
+        return connection.sql("""
+                SELECT EXISTS (SELECT 1 FROM membership m JOIN role r ON r.id = m.role_id
+                 WHERE m.tenant_id = current_tenant() AND m.id = :m AND m.status = 'ACTIVE'
+                   AND (:branch::uuid IS NULL OR r.all_branches OR EXISTS (SELECT 1 FROM membership_branch b WHERE b.membership_id = m.id AND b.branch_id = :branch::uuid))
+                   AND (EXISTS (SELECT 1 FROM role_permission p WHERE p.role_id = r.id AND p.permission_code = :p)
+                        OR EXISTS (SELECT 1 FROM membership_permission g WHERE g.membership_id = m.id AND g.permission_code = :p AND g.granted))
+                   AND NOT EXISTS (SELECT 1 FROM membership_permission g WHERE g.membership_id = m.id AND g.permission_code = :p AND NOT g.granted))""")
+                .param("m", membershipId).param("branch", branchId).param("p", permission).query(Boolean.class).single();
+    }
 }

@@ -4,11 +4,13 @@ import '../../core/api/api_client.dart';
 import '../../core/live/live_updates.dart';
 import '../../core/session/session.dart';
 import '../../core/theme/tokens.dart';
+import 'deliveries_screen.dart';
 import 'kitchen_screen.dart';
 import 'live.dart';
 import 'models.dart';
 import 'notices.dart';
 import 'order_list.dart';
+import 'stock_screen.dart';
 import 'take_order_screen.dart';
 
 /// What this person may do here, and where. The server checks every action again.
@@ -116,9 +118,11 @@ class _WorkState extends State<_Work> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final tabs = [
+      if (_job.can('delivery.perform') && !_job.can('table.view')) (icon: Icons.delivery_dining_outlined, label: 'Deliveries', body: DeliveriesScreen(job: _job)),
       if (_job.can('table.view')) (icon: Icons.table_restaurant_outlined, label: 'Tables', body: _tables()),
       if (_job.can('kitchen.view')) (icon: Icons.soup_kitchen_outlined, label: 'Kitchen', body: KitchenScreen(key: ValueKey('kitchen-${_branch.id}'), job: _job, branchId: _branch.id)),
       if (_job.can('order.view')) (icon: Icons.receipt_long_outlined, label: 'Orders', body: OrderList(key: ValueKey(_branch.id), job: _job, branchId: _branch.id)),
+      if (_job.can('inventory.view')) (icon: Icons.inventory_2_outlined, label: 'Stock', body: StockScreen(key: ValueKey('stock-${_branch.id}'), job: _job, branchId: _branch.id)),
       if (_job.can('menu.view')) (icon: Icons.search, label: 'Menu', body: MenuSearch(key: ValueKey('menu-${_branch.id}'), job: _job, branchId: _branch.id)),
     ];
     if (_tab >= tabs.length) _tab = 0;
@@ -152,7 +156,7 @@ class _WorkState extends State<_Work> with WidgetsBindingObserver {
                 onDestinationSelected: (i) => setState(() => _tab = i),
                 destinations: [for (final t in tabs) NavigationDestination(icon: Icon(t.icon), label: t.label)],
               ),
-        floatingActionButton: _job.can('order.create') && tabs.isNotEmpty && tabs[_tab].label != 'Menu' && tabs[_tab].label != 'Kitchen'
+        floatingActionButton: _job.can('order.create') && tabs.isNotEmpty && !{'Menu', 'Kitchen', 'Stock', 'Deliveries'}.contains(tabs[_tab].label)
             ? FloatingActionButton.extended(onPressed: () => _takeOrder(null), label: const Text('Takeaway order'), icon: const Icon(Icons.add))
             : null,
       ),

@@ -147,7 +147,7 @@ function BillPanel({ id, onGone, onOpen }: { id: string; onGone: () => void; onO
 }
 
 export function BillLines({ bill: b }: { bill: Bill }) {
-  const rows: [string, number][] = [['Subtotal', b.subtotal], ...(b.discount ? [[`Discount${b.discountReason ? ` (${b.discountReason})` : ''}`, -b.discount] as [string, number]] : []), ['CGST', b.cgst], ['SGST', b.sgst], ...(b.roundOff ? [['Rounding', b.roundOff] as [string, number]] : [])];
+  const rows: [string, number][] = [['Subtotal', b.subtotal], ...(b.discount ? [[`Discount${b.discountReason ? ` (${b.discountReason})` : ''}`, -b.discount] as [string, number]] : []), ['CGST', b.cgst], ['SGST', b.sgst], ...(b.charges ? [['Delivery charge', b.charges] as [string, number]] : []), ...(b.roundOff ? [['Rounding', b.roundOff] as [string, number]] : [])];
   return (
     <div className="mt-4">
       <ul className="space-y-1">

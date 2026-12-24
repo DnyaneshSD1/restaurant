@@ -55,6 +55,9 @@ final class Receipts {
             rows.add(new Row("CGST", money(r.cgst()), false, false, 8.5f));
             rows.add(new Row("SGST", money(r.sgst()), false, false, 8.5f));
         }
+        if (r.charges() > 0) {
+            rows.add(new Row("Delivery charge", money(r.charges()), false, false, 8.5f));
+        }
         if (r.roundOff() != 0) {
             rows.add(new Row("Round off", (r.roundOff() < 0 ? "-" : "") + money(Math.abs(r.roundOff())), false, false, 8.5f));
         }

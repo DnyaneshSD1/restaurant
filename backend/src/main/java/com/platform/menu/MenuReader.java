@@ -91,6 +91,19 @@ public class MenuReader {
     }
 
     /** Everything on show at the branch, sold out or not, in menu order. */
+    /** A dish's name and sizes, for recipes. Empty when this restaurant has no such dish. */
+    public record Shape(String name, Map<UUID, String> variants) {}
+
+    public java.util.Optional<Shape> shape(UUID itemId) {
+        return jdbc.sql("SELECT name FROM menu_item WHERE tenant_id = current_tenant() AND id = ?").param(itemId).query(String.class).optional().map(name -> {
+            Map<UUID, String> sizes = new java.util.LinkedHashMap<>();
+            jdbc.sql("SELECT id, name FROM menu_item_variant WHERE tenant_id = current_tenant() AND menu_item_id = ? ORDER BY price_paise, name").param(itemId).query(r -> {
+                sizes.put(r.getObject(1, UUID.class), r.getString(2));
+            });
+            return new Shape(name, sizes);
+        });
+    }
+
     public Map<UUID, Sold> sold(UUID branchId, ZoneId zone) {
         ZonedDateTime now = clock.instant().atZone(zone);
         Map<UUID, BranchRow> branch = branchRows(branchId);

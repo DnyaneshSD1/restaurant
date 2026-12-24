@@ -194,6 +194,47 @@ SET LOCAL ROLE app_relay;
 SELECT finish_message(c.id, true, NULL) FROM claim_messages(10) c;
 RESET ROLE;
 SELECT t.ok('a sent message keeps no address or link', (SELECT status = 'SENT' AND address IS NULL AND sealed IS NULL FROM notification WHERE channel = 'EMAIL'));
+-- Phase 5: stock value, transfers, purchasing and delivery (as the app, at restaurant B)
+SET LOCAL ROLE app_user;
+SELECT set_config('app.tenant_id', :B, true), set_config('app.user_id', :U, true);
+\set N '''eeeeeeee-0000-4000-8000-000000000005'''
+\set S '''eeeeeeee-0000-4000-8000-000000000006'''
+INSERT INTO branch (id, tenant_id, name, line1, city, state_code, pin_code) VALUES (:N, :B, 'Second', '2 MG Road', 'Bengaluru', '29', '560002');
+INSERT INTO stock_batch (id, tenant_id, branch_id, ingredient_id, unit_cost_paise) VALUES (:N, :B, :B, :B, 0.30);
+SELECT t.refused('stock arriving without a cost', format('INSERT INTO stock_movement (tenant_id, branch_id, ingredient_id, kind, quantity, source_type, source_id) VALUES (%L,%L,%L,''RECEIPT'',1000,''RECEIPT_LINE'',%L)', :B, :B, :B, :N));
+INSERT INTO stock_movement (tenant_id, branch_id, ingredient_id, batch_id, kind, quantity, unit_cost_paise, source_type, source_id) VALUES (:B, :B, :B, :N, 'RECEIPT', 1000, 0.30, 'RECEIPT_LINE', :N);
+INSERT INTO stock_movement (tenant_id, branch_id, ingredient_id, kind, quantity, unit_cost_paise, source_type, source_id) VALUES (:B, :B, :B, 'TRANSFER_IN', 1000, 0.50, 'TRANSFER', :N);
+SELECT t.ok('the cost is averaged over what came in: 30 and 50 paise make 40', (SELECT quantity = 2000 AND average_cost_paise = 0.40 FROM stock_balance WHERE branch_id = :B AND ingredient_id = :B));
+INSERT INTO stock_movement (tenant_id, branch_id, ingredient_id, kind, quantity, source_type, source_id, reason) VALUES (:B, :B, :B, 'WASTE', -500, 'WASTE', :S, 'Spoiled');
+SELECT t.ok('stock going out keeps the average', (SELECT quantity = 1500 AND average_cost_paise = 0.40 FROM stock_balance WHERE branch_id = :B AND ingredient_id = :B));
+SELECT t.refused('changing a stock movement', 'UPDATE stock_movement SET quantity = 1');
+SELECT t.refused('deleting a stock movement', 'DELETE FROM stock_movement');
+SELECT t.refused('setting a balance by hand', 'UPDATE stock_balance SET quantity = 99999');
+UPDATE stock_balance SET reorder_level = 2000 WHERE branch_id = :B AND ingredient_id = :B;
+INSERT INTO stock_movement (tenant_id, branch_id, ingredient_id, kind, quantity, source_type, source_id, reason) VALUES (:B, :B, :B, 'ADJUST', -1, 'COUNT', :S, 'Count');
+SELECT t.ok('falling to the reorder level marks the time once', (SELECT low_since IS NOT NULL FROM stock_balance WHERE branch_id = :B AND ingredient_id = :B));
+INSERT INTO stock_transfer (id, tenant_id, from_branch_id, to_branch_id, status) VALUES (:N, :B, :B, :N, 'SENT');
+INSERT INTO stock_transfer_line (tenant_id, transfer_id, ingredient_id, quantity, unit_cost_paise) VALUES (:B, :N, :B, 100, 0.40);
+SELECT t.refused('a transfer received with no time', format('UPDATE stock_transfer SET status = ''RECEIVED'' WHERE id = %L', :N));
+UPDATE stock_transfer SET status = 'RECEIVED', received_at = now() WHERE id = :N;
+SELECT t.refused('reopening a received transfer', format('UPDATE stock_transfer SET status = ''SENT'', received_at = NULL WHERE id = %L', :N));
+INSERT INTO supplier (id, tenant_id, name) VALUES (:S, :B, 'Fresh Dairy');
+INSERT INTO purchase_order (id, tenant_id, branch_id, supplier_id) VALUES (:S, :B, :B, :S);
+INSERT INTO purchase_order_line (id, tenant_id, purchase_order_id, ingredient_id, quantity, unit_cost_paise) VALUES (:S, :B, :S, :B, 5000, 0.35);
+INSERT INTO goods_receipt (id, tenant_id, purchase_order_id) VALUES (:S, :B, :S);
+SELECT t.refused('goods arriving on a draft order', format('INSERT INTO goods_receipt_line (tenant_id, receipt_id, purchase_order_line_id, quantity) VALUES (%L,%L,%L,1)', :B, :S, :S));
+UPDATE purchase_order SET status = 'SENT' WHERE id = :S;
+SELECT t.refused('changing the lines of a sent order', format('UPDATE purchase_order_line SET quantity = 1 WHERE id = %L', :S));
+INSERT INTO goods_receipt_line (tenant_id, receipt_id, purchase_order_line_id, quantity) VALUES (:B, :S, :S, 4000);
+SELECT t.refused('more arriving than was ordered, unapproved', format('INSERT INTO goods_receipt_line (tenant_id, receipt_id, purchase_order_line_id, quantity) VALUES (%L,%L,%L,1001)', :B, :S, :S));
+INSERT INTO goods_receipt_line (tenant_id, receipt_id, purchase_order_line_id, quantity, over_receipt_approved_by) VALUES (:B, :S, :S, 1001, :M);
+SELECT t.refused('cancelling an order after goods arrived', format('UPDATE purchase_order SET status = ''CANCELLED'', cancel_reason = ''x'' WHERE id = %L', :S));
+SELECT t.refused('a purchase order going back to draft', format('UPDATE purchase_order SET status = ''DRAFT'' WHERE id = %L', :S));
+INSERT INTO delivery_zone (id, tenant_id, branch_id, name, pin_codes, fee_paise, eta_minutes) VALUES (:S, :B, :B, 'Near', '{560001}', 3000, 30);
+SELECT t.refused('deleting a delivery zone', format('DELETE FROM delivery_zone WHERE id = %L', :S));
+SELECT t.refused('a delivery order with a phone that is not Indian', format('INSERT INTO orders (tenant_id, branch_id, number, fulfilment, source, tax_treatment, subtotal_paise, tax_paise, idempotency_key, delivery_address) VALUES (%L,%L,''D-1'',''DELIVERY'',''POS'',''RESTAURANT_PAYS'',1,0,''d1'',''{"name":"Asha","phone":"12345","line1":"1 Road","city":"Bengaluru","pinCode":"560001"}'')', :B, :B));
+SELECT t.refused('two partner records for one employee', format('INSERT INTO delivery_partner (tenant_id, membership_id, name) VALUES (%L,%L,''a''),(%L,%L,''b'')', :B, :M, :B, :M));
+RESET ROLE;
 RESET ROLE;
 SELECT t.ok('yearly savings: 189, 189, 389, 489 rupees', (SELECT array_agg((m.per_branch_paise*12 - a.per_branch_paise)/100 ORDER BY p.rank) = ARRAY[189,189,389,489]::bigint[]
   FROM plan p JOIN plan_price m ON m.plan_code = p.code AND m.cycle='MONTHLY' JOIN plan_price a ON a.plan_code = p.code AND a.cycle='ANNUAL'));

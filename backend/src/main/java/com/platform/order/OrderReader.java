@@ -17,6 +17,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -45,10 +46,12 @@ class OrderReader implements OpenOrders {
 
     private final JdbcClient jdbc;
     private final ObjectMapper json;
+    private final ObjectProvider<DeliveryDesk> deliveryDesk;
 
-    OrderReader(JdbcClient jdbc, ObjectMapper json) {
+    OrderReader(JdbcClient jdbc, ObjectMapper json, ObjectProvider<DeliveryDesk> deliveryDesk) {
         this.jdbc = jdbc;
         this.json = json;
+        this.deliveryDesk = deliveryDesk;
     }
 
     @Override
@@ -106,7 +109,15 @@ class OrderReader implements OpenOrders {
                     lines.computeIfAbsent(r.getObject(1, UUID.class), k -> new ArrayList<>()).add(new Line(r.getObject(2, UUID.class), r.getObject(3, UUID.class), r.getString(4), r.getInt(5), r.getLong(6), r.getLong(7), choices, r.getString(9), r.getString(10), instant(r.getObject(11, OffsetDateTime.class)), instant(r.getObject(12, OffsetDateTime.class))));
                 });
         return orders.stream().map(o -> new Order(o.id(), o.number(), o.branchId(), o.fulfilment(), o.source(), o.tableLabel(), o.customerName(), o.notes(), o.status(), o.statusReason(), o.paymentStatus(), lines.getOrDefault(o.id(), List.of()),
-                o.subtotal(), o.discount(), o.tax(), o.delivery(), o.total(), o.version(), o.allowedNext(), o.createdAt(), o.priority())).toList();
+                o.subtotal(), o.discount(), o.tax(), o.delivery(), o.total(), o.version(), o.allowedNext(), o.createdAt(), o.priority(), null)).map(this::withDelivery).toList();
+    }
+
+    private Order withDelivery(Order o) {
+        if (!"DELIVERY".equals(o.fulfilment())) {
+            return o;
+        }
+        DeliveryDesk desk = deliveryDesk.getIfAvailable();
+        return desk == null ? o : o.withDelivery(desk.view(List.of(o.id())).get(o.id()));
     }
 
     private static String[] permissions(Actor actor) {
@@ -115,7 +126,7 @@ class OrderReader implements OpenOrders {
 
     private static Order order(ResultSet r) throws SQLException {
         return new Order(r.getObject(1, UUID.class), r.getString(2), r.getObject(3, UUID.class), r.getString(4), r.getString(5), r.getString(6), r.getString(7), r.getString(8), r.getString(9), r.getString(10), r.getString(11), List.of(),
-                r.getLong(12), r.getLong(13), r.getLong(14), r.getLong(15), r.getLong(16), r.getInt(17), Arrays.asList((String[]) r.getArray(19).getArray()), r.getObject(18, OffsetDateTime.class).toInstant(), r.getInt(20));
+                r.getLong(12), r.getLong(13), r.getLong(14), r.getLong(15), r.getLong(16), r.getInt(17), Arrays.asList((String[]) r.getArray(19).getArray()), r.getObject(18, OffsetDateTime.class).toInstant(), r.getInt(20), null);
     }
 
     static java.time.Instant instant(OffsetDateTime t) {

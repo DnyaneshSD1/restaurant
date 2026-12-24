@@ -18,7 +18,7 @@ import tools.jackson.databind.ObjectMapper;
 /** In-app notices: one per event, person and channel, however often the event arrives. */
 @Service
 public class Notices {
-    private static final Map<String, String> TITLES = Map.of("order.new", "New order", "order.ready", "Order ready", "bill.requested", "Bill requested");
+    private static final Map<String, String> TITLES = Map.of("order.new", "New order", "order.ready", "Order ready", "bill.requested", "Bill requested", "stock.low", "Low stock", "delivery.assigned", "Delivery for you", "delivery.ready", "Ready to pick up");
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Notice(UUID id, String kind, String title, String body, UUID orderId, UUID branchId, Instant readAt, Instant createdAt) {}

@@ -181,3 +181,65 @@ String newKey() {
   final random = Random.secure();
   return List.generate(32, (_) => random.nextInt(16).toRadixString(16)).join();
 }
+
+/// A delivery as the rider and the dispatcher see it. Money is paise.
+class Delivery {
+  Delivery.from(Json j)
+    : orderId = j['orderId']! as String,
+      number = j['number']! as String,
+      status = j['status']! as String,
+      zone = j['zone'] as String?,
+      customerName = j['customerName'] as String? ?? '',
+      phone = j['phone'] as String? ?? '',
+      address = (j['address'] as Json?) ?? const {},
+      landmark = j['landmark'] as String?,
+      notes = j['notes'] as String?,
+      items = [for (final i in (j['items'] as List<Object?>? ?? const []).cast<Json>()) '${i['quantity']} × ${i['name']}'],
+      total = j['total']! as int,
+      cashToCollect = j['cashToCollect']! as int,
+      version = j['version']! as int,
+      next = (j['allowedNext'] as List<Object?>? ?? const []).cast<String>(),
+      promisedAt = j['promisedAt'] == null ? null : DateTime.parse(j['promisedAt']! as String);
+  final String orderId, number, status, customerName, phone;
+  final String? zone, landmark, notes;
+  final Json address;
+  final List<String> items;
+  final int total, cashToCollect, version;
+  final List<String> next;
+  final DateTime? promisedAt;
+
+  String get street => [address['line1'], address['line2']].whereType<String>().join(', ');
+  String get town => '${address['city'] ?? ''} ${address['pinCode'] ?? ''}'.trim();
+  static List<Delivery> all(Object? json) => _list(json, Delivery.from);
+}
+
+/// One ingredient's stock at a branch. Quantities are in the base unit: grams, millilitres or pieces.
+class StockRow {
+  StockRow.from(Json j)
+    : ingredientId = j['ingredientId']! as String,
+      name = j['name']! as String,
+      unit = j['unit']! as String,
+      quantity = (j['quantity']! as num).toDouble(),
+      reorderLevel = (j['reorderLevel'] as num?)?.toDouble(),
+      value = j['value']! as int,
+      low = j['low'] == true;
+  final String ingredientId, name, unit;
+  final double quantity;
+  final double? reorderLevel;
+  final int value;
+  final bool low;
+  static List<StockRow> all(Object? json) => _list(json, StockRow.from);
+}
+
+/// How much there is, the way a cook would say it: 1.25 kg rather than 1250 g.
+String amount(double quantity, String base) {
+  String n(double x) => x == x.roundToDouble() ? x.toStringAsFixed(0) : x.toStringAsFixed(3).replaceFirst(RegExp(r'0+$'), '');
+  if (base != 'pc' && quantity.abs() >= 1000) return '${n(quantity / 1000)} ${base == 'g' ? 'kg' : 'l'}';
+  return '${n(quantity)} ${base == 'pc' ? (quantity.abs() == 1 ? 'piece' : 'pieces') : base}';
+}
+
+const unitsFor = {
+  'g': [('g', 'g'), ('kg', 'kg')],
+  'ml': [('ml', 'ml'), ('l', 'litres')],
+  'pc': [('pc', 'pieces'), ('dozen', 'dozen')],
+};

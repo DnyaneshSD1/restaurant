@@ -1,7 +1,7 @@
 name: platform_mobile
 description: Customer and staff apps for the restaurant platform.
 publish_to: none
-version: 0.4.0+4
+version: 0.5.0+5
 environment:
   sdk: ^3.13.0
   flutter: ">=3.50.0"
@@ -12,6 +12,8 @@ dependencies:
   http: ^1.7.0
   # Material left the Flutter SDK and is now its own package.
   material_ui: ^1.14.0
+  # Calling the guest and opening the map, for delivery staff.
+  url_launcher: ^6.3.2
   # Live updates from the kitchen and the till.
   web_socket_channel: ^3.0.3
 dev_dependencies:

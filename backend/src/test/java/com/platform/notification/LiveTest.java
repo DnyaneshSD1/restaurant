@@ -29,7 +29,7 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 /** The whole path: outbox, relay, a real Kafka broker, the consumers, Redis and a real WebSocket. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"platform.relay.enabled=true", "platform.consumers.enabled=true", "platform.messages.enabled=false", "platform.relay.delay-ms=100"})
-@EmbeddedKafka(topics = {"order.events", "billing.events"}, partitions = 1, bootstrapServersProperty = "spring.kafka.bootstrap-servers")
+@EmbeddedKafka(topics = {"order.events", "billing.events", "inventory.events"}, partitions = 1, bootstrapServersProperty = "spring.kafka.bootstrap-servers")
 @DirtiesContext
 class LiveTest extends ShopTest {
     @LocalServerPort int port;

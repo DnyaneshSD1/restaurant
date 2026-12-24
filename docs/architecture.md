@@ -44,6 +44,8 @@ flowchart LR
   integration --> menu
   integration --> subscription
   inventory --> menu
+  inventory --> order
+  inventory --> employee
   inventory --> restaurant
   inventory --> subscription
   kitchen --> order
@@ -77,6 +79,8 @@ flowchart LR
   superadmin --> subscription
   superadmin --> tenant
   supplier --> inventory
+  supplier --> employee
+  supplier --> restaurant
   supplier --> subscription
   table --> menu
   table --> restaurant
@@ -89,6 +93,8 @@ flowchart LR
 Two modules sit on top of the rest: `onboarding` (registering and approving restaurants) and `superadmin` (the portal). Sign-in does not know about jobs: `employee` supplies them through the `StaffExperiences` interface.
 
 `table` asks "are orders still open at this table?" through its own `OpenOrders` interface, which `order` answers, so neither needs to know how the other stores its data.
+
+`order` publishes two interfaces that other modules implement, so it never depends on them. `OrderHooks` runs inside an order's own transaction at each move: `inventory` takes and returns stock, and `logistics` checks that only the assigned rider moves a delivery and stamps its times. `DeliveryDesk` is answered by `logistics`: the zone, fee and minimum for a PIN code, and the delivery details an order shows. Other modules read orders only through `OrderFacts` and `BillableOrders`.
 
 The kitchen display lives in `order` for now (`KitchenController`), because a ticket is an order seen by the cook. The empty `kitchen` module is kept for kitchen stations, which come later.
 
@@ -161,3 +167,21 @@ An upload is decoded, turned upright, made smaller and saved again as new pixels
 ## Web rendering
 
 Public pages render on the server. Signed-in areas render in the browser and are marked noindex. The brief puts public pages (`/restaurant/:slug`) and portal pages (`/restaurant/orders`) under one prefix, so the portal's page names cannot be used as slugs.
+
+## Stock
+
+- Every change is a row in `stock_movement`, which nothing can change or delete; a mistake is put right with another movement. A trigger keeps `stock_balance` and its average cost; the app role may change only the reorder level.
+- Stock coming in (a receipt, a transfer arriving) carries its cost per base unit, and the average is weighted by what was held. Stock going out records the average at that moment, so reports value it without guessing. Stock below zero has no value; a sale is never blocked by a late entry.
+- An order takes ingredients when the kitchen accepts it, or when it is completed if the branch chooses that (`stock_consume_on`). The size's own recipe is used if it has one, otherwise the dish's. A cancelled order gives them back; if it was already being cooked, the same amount is then recorded as waste. Each step is keyed on the order line, so a repeat changes nothing. This happens in the order's transaction, not through Kafka, so stock and status never disagree.
+- Without the `inventory.stock` feature nothing is taken, and nothing is given back that was never taken.
+- Falling to the reorder level raises one `StockLow` event on `inventory.events`, which becomes a notice for everyone at that branch who may see stock. It is raised again only after stock has risen above the level.
+- Purchase orders are written in the supplier's units (kg at ₹320 a kg) and stored in base units. Once sent, their lines are fixed. Each receipt line becomes a batch, with its use-by date, at the order's price. More than was ordered needs `inventory.adjust` as well, and the approver's name is kept. The database refuses goods on a draft or cancelled order and any unapproved excess.
+- Transfers leave at once with the sending branch's average cost and arrive when the other branch says so; a cancelled transfer returns at the same cost.
+
+## Delivery
+
+- A delivery order is taken by staff with an address typed in. The branch's active zone that lists the PIN code sets the fee, the minimum order and the promised time; the cheapest wins if two match. Zones by distance need the guest's map position and wait for the customer app.
+- The fee is charged on the bill after tax (`charges`), rounded with the rest, and shared across split bills. Whether GST applies to it is a question for the CA.
+- A partner is either an employee whose role may deliver, or an outside service moved by hand. Only the assigned rider, or someone who runs dispatch, may mark an order picked up or delivered.
+- The rider is told when an order is assigned and when it is ready. Screens that do not need the address see only the area: city and PIN code.
+- A delivered order stays on the rider's list until its bill is paid; a paid one is completed at the door.

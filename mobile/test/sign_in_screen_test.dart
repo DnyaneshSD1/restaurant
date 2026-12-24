@@ -152,10 +152,19 @@ void main() {
     expect(server.bodyOf(server.paths.indexOf('/auth/sign-out')), {'refreshToken': 'refresh-1'});
   });
 
-  testWidgets('delivery staff are told that their screens come later', (tester) async {
-    server.on('POST /auth/refresh', data: signedIn(job('Spice House', 'Delivery staff', screen: 'DELIVERY')));
+  testWidgets('delivery staff open on their own deliveries', (tester) async {
+    server = FakeServer();
+    workExtras(
+      server
+        ..on('POST /auth/refresh', data: signedIn(job('Spice House', 'Delivery staff', screen: 'DELIVERY')))
+        ..on('GET /me', data: profile(can: const ['order.view', 'delivery.perform']))
+        ..on('GET /branches', data: [branch])
+        ..on('GET /orders', data: const <Object>[])
+        ..on('GET /deliveries/mine', data: const <Object>[]),
+    );
     await open(tester, AppKind.staff, saved: 'saved');
-    expect(find.textContaining('Delivery screens are not open yet'), findsOneWidget);
+    expect(find.textContaining('Nothing to deliver right now'), findsOneWidget);
+    expect(find.text('Deliveries'), findsOneWidget);
   });
 
   for (final brightness in Brightness.values) {

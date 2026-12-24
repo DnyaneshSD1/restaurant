@@ -35,6 +35,16 @@ class BillMathTest {
     }
 
     @Test
+    void aDeliveryChargeComesAfterTaxAndIsRoundedWithTheRest() {
+        // ₹180.50 at 5%: GST 9.025, so 4.51 each; plus ₹25.40 delivery is 214.92, rounded to 215
+        BillMath.Totals t = BillMath.totals(List.of(new BillMath.Part(18_050, 500, true)), 0, 2_540);
+        assertThat(t.halfTax()).isEqualTo(451);
+        assertThat(t.charges()).isEqualTo(2_540);
+        assertThat(t.total()).isEqualTo(21_500);
+        assertThat(t.roundOff()).isEqualTo(8);
+    }
+
+    @Test
     void theFinancialYearStartsInApril() {
         assertThat(Bills.financialYear(LocalDate.of(2027, 3, 31))).isEqualTo("2627");
         assertThat(Bills.financialYear(LocalDate.of(2027, 4, 1))).isEqualTo("2728");

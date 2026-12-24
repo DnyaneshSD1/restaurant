@@ -51,6 +51,20 @@ public class Branches {
                 .param(branchId).query((r, n) -> new Trading(r.getObject(1, UUID.class), r.getString(2), r.getString(3), ZoneId.of(r.getString(4)), r.getString(5), r.getObject(6, UUID.class))).optional().orElseThrow(ApiException::notFound);
     }
 
+    /** Whether stock is taken when the kitchen accepts an order or when it is completed. */
+    public String stockConsumeOn(JdbcClient jdbc, UUID branchId) {
+        return jdbc.sql("SELECT stock_consume_on FROM branch WHERE id = ?").param(branchId).query(String.class).single();
+    }
+
+    /** Branch names by id, for lists that show where something is. */
+    public java.util.Map<UUID, String> names(JdbcClient jdbc) {
+        java.util.Map<UUID, String> out = new java.util.HashMap<>();
+        jdbc.sql("SELECT id, name FROM branch WHERE tenant_id = current_tenant()").query(r -> {
+            out.put(r.getObject(1, UUID.class), r.getString(2));
+        });
+        return out;
+    }
+
     /** Who sells, as an invoice must say. */
     public record Seller(String restaurant, String legalName, String gstin, String scheme, String stateCode, String address, String fssai) {}
 

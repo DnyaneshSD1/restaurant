@@ -6,7 +6,7 @@ export type HomeScreen = Schemas['Experience']['homeScreen'];
 
 export const homePath: Record<HomeScreen, string> = {
   PLATFORM: '/super-admin/dashboard', PORTAL: '/restaurant/dashboard', CUSTOMER: '/account',
-  WAITER: '/restaurant/floor', KITCHEN: '/restaurant/kitchen', TILL: '/restaurant/billing', DELIVERY: '/start',
+  WAITER: '/restaurant/floor', KITCHEN: '/restaurant/kitchen', TILL: '/restaurant/billing', DELIVERY: '/restaurant/deliveries',
 };
 
 export function useMe() {

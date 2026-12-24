@@ -12,7 +12,7 @@ export function PlaceOrder({ cart, where, missing, label, onPlaced }: { cart: Ca
   // One key per cart. If the answer gets lost, trying again returns the order that was already made.
   const key = useRef('');
   const lines = asInput(cart.lines);
-  const quote = useQuery({ queryKey: ['quote', where.branchId, lines], enabled: lines.length > 0, placeholderData: (old) => old, retry: false,
+  const quote = useQuery({ queryKey: ['quote', where, lines], enabled: lines.length > 0 && (where.fulfilment !== 'DELIVERY' || !!where.deliveryAddress), placeholderData: (old) => old, retry: false,
     queryFn: () => unwrap(api.POST('/orders/quote', { body: { ...where, lines } })) });
   const place = useMutation({
     mutationFn: () => {
@@ -34,6 +34,7 @@ export function PlaceOrder({ cart, where, missing, label, onPlaced }: { cart: Ca
         <dl className="grid grid-cols-[1fr_auto] gap-y-1">
           <dt>Items</dt><dd className="text-right">{formatMoney(quote.data.subtotal)}</dd>
           {quote.data.tax > 0 && <><dt>GST</dt><dd className="text-right">{formatMoney(quote.data.tax)}</dd></>}
+          {quote.data.delivery > 0 && <><dt>Delivery</dt><dd className="text-right">{formatMoney(quote.data.delivery)}</dd></>}
           <dt className="text-lg font-bold">Total</dt><dd className="text-right text-lg font-bold">{formatMoney(quote.data.total)}</dd>
         </dl>
       )}

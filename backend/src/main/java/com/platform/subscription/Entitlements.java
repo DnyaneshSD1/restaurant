@@ -6,6 +6,7 @@ import com.platform.common.database.TenantTransactions;
 import com.platform.common.web.ApiException;
 import com.platform.common.web.ErrorCode;
 import java.util.List;
+import java.util.UUID;
 import java.util.Map;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -44,6 +45,11 @@ public class Entitlements {
         if (changes && "EXPIRED".equals(answer.status())) {
             throw new ApiException(ErrorCode.SUBSCRIPTION_EXPIRED, "The subscription has expired. Renew it to continue.");
         }
+    }
+
+    /** For work that happens by itself, such as stock following an order: true when the plan includes the feature. */
+    public boolean includes(JdbcClient connection, UUID tenantId, String feature) {
+        return connection.sql("SELECT coalesce(bool_or(included), false) FROM tenant_entitlement WHERE tenant_id = ? AND feature_code = ?").param(tenantId).param(feature).query(Boolean.class).single();
     }
 
     public All all(JdbcClient connection, TenantContext tenant) {

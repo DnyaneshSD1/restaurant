@@ -36,8 +36,8 @@ class FakeServer {
   );
 
   /// Answers with whatever [data] returns at the time of the call.
-  void onData(String call, Object? Function() data) => onCall(
-      call, (_) => http.Response(jsonEncode({'success': true, 'message': 'OK', 'data': data()}), 200, headers: {'content-type': 'application/json; charset=utf-8'}));
+  void onData(String call, Object? Function() data) =>
+      onCall(call, (_) => http.Response(jsonEncode({'success': true, 'message': 'OK', 'data': data()}), 200, headers: {'content-type': 'application/json; charset=utf-8'}));
 
   void onCall(String call, http.Response Function(http.Request) answer) => (_answers[call] ??= []).add(answer);
 

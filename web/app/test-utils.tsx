@@ -43,7 +43,12 @@ export const manager: Schemas['Me'] = { ...owner, permissions: everything };
 export const waiter: Schemas['Me'] = { ...owner, fullName: 'Ravi', permissions: ['menu.view', 'table.view', 'order.view', 'order.create', 'order.advance', 'bill.request'], branchIds: ['b1'], experience: { ...owner.experience, role: 'Waiter', homeScreen: 'WAITER' } };
 export const chef: Schemas['Me'] = { ...owner, fullName: 'Meena', permissions: ['menu.view', 'order.view', 'kitchen.view', 'kitchen.advance'], branchIds: ['b1'], experience: { ...owner.experience, role: 'Chef', homeScreen: 'KITCHEN' } };
 export const cashier: Schemas['Me'] = { ...owner, fullName: 'Kiran', permissions: ['menu.view', 'table.view', 'order.view', 'order.create', 'order.advance', 'bill.view', 'bill.request', 'bill.create', 'bill.close'], branchIds: ['b1'], experience: { ...owner.experience, role: 'Cashier', homeScreen: 'TILL' } };
-export const boss: Schemas['Me'] = { ...owner, permissions: [...everything, 'kitchen.view', 'bill.view', 'bill.request', 'bill.create', 'bill.close', 'bill.discount', 'bill.cancel', 'report.basic'] };
+export const boss: Schemas['Me'] = { ...owner, permissions: [...everything, 'kitchen.view', 'bill.view', 'bill.request', 'bill.create', 'bill.close', 'bill.discount', 'bill.cancel', 'report.basic',
+  'inventory.view', 'inventory.adjust', 'purchase.manage', 'delivery.manage', 'delivery.perform'] };
+export const rider: Schemas['Me'] = { ...owner, fullName: 'Arjun', permissions: ['order.view', 'delivery.perform'], branchIds: ['b1'], experience: { ...owner.experience, role: 'Delivery staff', homeScreen: 'DELIVERY' } };
+/** The plan's answer for the features named, all included unless listed in `locked`. */
+export const plan = (included: string[], locked: string[] = []) => ({ data: { plan: 'PRO', subscriptionStatus: 'ACTIVE',
+  features: [...included.map((feature) => ({ feature, included: true })), ...locked.map((feature) => ({ feature, included: false, lowestPlan: 'PRO' }))] } });
 export const branch: Schemas['Branch'] = { id: 'b1', name: 'Indiranagar', status: 'OPEN', timezone: 'Asia/Kolkata', stockConsumeOn: 'COMPLETED', taxRegistrationId: 'tax1', address: { line1: '12 MG Road', city: 'Bengaluru', stateCode: '29', pinCode: '560001' }, hours: [] };
 export const dal: Schemas['PublicItem'] = { id: 'dal', name: 'Dal', diet: 'VEG', allergens: [], price: 18000, available: true, variants: [], addonGroups: [] };
 export const tikka: Schemas['PublicItem'] = { id: 'tikka', name: 'Paneer Tikka', diet: 'VEG', allergens: [], price: 14000, available: true, variants: [{ id: 'half', name: 'Half', price: 14000 }, { id: 'full', name: 'Full', price: 24000 }],

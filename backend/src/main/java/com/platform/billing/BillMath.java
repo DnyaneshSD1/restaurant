@@ -17,13 +17,18 @@ final class BillMath {
 
     record Part(long amount, int taxBps, boolean gst) {}
 
-    record Totals(long subtotal, long discount, long halfTax, long roundOff) {
+    /** @param charges a delivery fee: added after tax and rounded with the rest */
+    record Totals(long subtotal, long discount, long halfTax, long charges, long roundOff) {
         long total() {
-            return subtotal - discount + 2 * halfTax + roundOff;
+            return subtotal - discount + 2 * halfTax + charges + roundOff;
         }
     }
 
     static Totals totals(List<Part> parts, long discount) {
+        return totals(parts, discount, 0);
+    }
+
+    static Totals totals(List<Part> parts, long discount, long charges) {
         long subtotal = parts.stream().mapToLong(Part::amount).sum();
         long[] shares = share(discount, parts.stream().mapToLong(Part::amount).toArray());
         Map<Integer, Long> taxable = new TreeMap<>();
@@ -34,9 +39,9 @@ final class BillMath {
             }
         }
         long half = taxable.entrySet().stream().mapToLong(e -> (e.getValue() * e.getKey() + 10_000) / 20_000).sum();
-        long before = subtotal - discount + 2 * half;
+        long before = subtotal - discount + 2 * half + charges;
         long rounded = Math.floorDiv(before + 50, 100) * 100;
-        return new Totals(subtotal, discount, half, rounded - before);
+        return new Totals(subtotal, discount, half, charges, rounded - before);
     }
 
     /**

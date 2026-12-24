@@ -45,7 +45,7 @@ flutter run -t lib/main_staff.dart --dart-define=API_ORIGIN=http://10.0.2.2:8000
 
 | To change | Do this |
 |---|---|
-| The database | Add a new `V14__...sql`; never edit one that has been released. Add a rule to `db/tests`. Run `python3 tools/generate_docs.py` |
+| The database | Add a new `V15__...sql`; never edit one that has been released. Add a rule to `db/tests`. Run `python3 tools/generate_docs.py` |
 | A plan, feature or permission | Same: these are rows, so they need a migration |
 | The API | Edit `api/openapi.yaml` first, then `cd web && npm run api:types`. `ContractTest` fails if code and contract differ |
 | A restaurant endpoint | Reach data through `TenantTransactions`. Add `@PreAuthorize` for the permission and `@RequiresFeature` for the plan feature |
@@ -80,6 +80,10 @@ cd ../web && KAFKA_SERVERS=$(cat ../backend/target/kafka-servers.txt) npm run e2
 | Kitchen | `/restaurant/kitchen` (also `/chef/kitchen`): columns for new, cooking and ready; tap a dish to start it, then again when done; sound after one tap | Kitchen tab |
 | Waiter | `/restaurant/floor` (also `/waiter/dashboard`): tables, food ready to serve, ask for the bill, find a dish | Tables and Menu tabs |
 | Till | `/restaurant/billing`: bills, discounts, splits, marking paid, receipts | On the web |
+| Stock | `/restaurant/inventory`: stock and value, counts and waste, ingredients, recipes, transfers, history, report | Stock tab: look and record counts or waste |
+| Buying | `/restaurant/purchasing`: suppliers, purchase orders, receiving goods | On the web |
+| Dispatch | `/restaurant/deliveries`: open deliveries, assigning riders, zones, partners | On the web |
+| Rider | `/restaurant/deliveries`: my deliveries, call, map, picked up, delivered | Deliveries tab |
 | Everyone | The bell: new orders, ready food and bill requests | The bell |
 
 Messages Super Admin can reword are at `/super-admin/messages`.

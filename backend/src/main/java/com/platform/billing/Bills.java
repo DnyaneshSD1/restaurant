@@ -128,23 +128,24 @@ class Bills {
             }
             Set<UUID> visits = items.stream().map(Item::tableSessionId).collect(Collectors.toCollection(LinkedHashSet::new));
             UUID visit = visits.size() == 1 ? visits.iterator().next() : null;
-            UUID id = insert(actor, branchId, visit, branch.taxRegistrationId(), label(items), key, null, lines, 0, null);
+            long fees = orders.fees(items.stream().map(Item::orderId).distinct().toList());
+            UUID id = insert(actor, branchId, visit, branch.taxRegistrationId(), label(items), key, null, lines, 0, null, fees);
             publish("BillOpened", actor.tenantId(), id, branchId, visit, null);
             return view(actor, id);
         });
     }
 
-    private UUID insert(Actor actor, UUID branchId, UUID visit, UUID registration, String label, String key, UUID splitFrom, List<Billed> lines, long discount, String reason) {
+    private UUID insert(Actor actor, UUID branchId, UUID visit, UUID registration, String label, String key, UUID splitFrom, List<Billed> lines, long discount, String reason, long charges) {
         Map<UUID, Item> info = itemInfo(lines.stream().map(Billed::orderItemId).toList());
-        BillMath.Totals t = BillMath.totals(lines.stream().map(l -> new BillMath.Part(l.amount(), info.get(l.orderItemId()).taxBps(), info.get(l.orderItemId()).gst())).toList(), discount);
+        BillMath.Totals t = BillMath.totals(lines.stream().map(l -> new BillMath.Part(l.amount(), info.get(l.orderItemId()).taxBps(), info.get(l.orderItemId()).gst())).toList(), discount, charges);
         UUID id = UUID.randomUUID();
         jdbc.sql("""
                 INSERT INTO bill (id, tenant_id, branch_id, table_session_id, tax_registration_id, label, created_by, idempotency_key, split_from,
-                                  subtotal_paise, discount_paise, discount_reason, cgst_paise, sgst_paise, round_off_paise)
-                VALUES (:id, :tenant, :branch, :visit::uuid, :registration, :label, :by, :key, :from::uuid, :subtotal, :discount, :reason, :half, :half, :round)""")
+                                  subtotal_paise, discount_paise, discount_reason, cgst_paise, sgst_paise, charges_paise, round_off_paise)
+                VALUES (:id, :tenant, :branch, :visit::uuid, :registration, :label, :by, :key, :from::uuid, :subtotal, :discount, :reason, :half, :half, :charges, :round)""")
                 .param("id", id).param("tenant", actor.tenantId()).param("branch", branchId).param("visit", visit).param("registration", registration).param("label", label)
                 .param("by", memberships.idOf(jdbc, actor.userId())).param("key", key).param("from", splitFrom).param("subtotal", t.subtotal()).param("discount", t.discount())
-                .param("reason", reason).param("half", t.halfTax()).param("round", t.roundOff()).update();
+                .param("reason", reason).param("half", t.halfTax()).param("charges", t.charges()).param("round", t.roundOff()).update();
         for (Billed l : lines) {
             jdbc.sql("INSERT INTO bill_line (tenant_id, bill_id, order_item_id, quantity, amount_paise) VALUES (?, ?, ?, ?, ?)")
                     .param(actor.tenantId()).param(id).param(l.orderItemId()).param(l.quantity()).param(l.amount()).update();
@@ -164,7 +165,7 @@ class Bills {
             }
             List<Billed> lines = lines(id);
             Map<UUID, Item> info = itemInfo(lines.stream().map(Billed::orderItemId).toList());
-            BillMath.Totals t = BillMath.totals(lines.stream().map(l -> new BillMath.Part(l.amount(), info.get(l.orderItemId()).taxBps(), info.get(l.orderItemId()).gst())).toList(), off);
+            BillMath.Totals t = BillMath.totals(lines.stream().map(l -> new BillMath.Part(l.amount(), info.get(l.orderItemId()).taxBps(), info.get(l.orderItemId()).gst())).toList(), off, b.charges());
             jdbc.sql("UPDATE bill SET discount_paise = ?, discount_reason = ?, cgst_paise = ?, sgst_paise = ?, round_off_paise = ? WHERE tenant_id = current_tenant() AND id = ?")
                     .param(off).param(off == 0 ? null : reason.strip()).param(t.halfTax()).param(t.halfTax()).param(t.roundOff()).param(id).update();
             audit.write(jdbc, new AuditLog.Entry(actor.tenantId(), actor.userId(), By.MEMBER, "Gave a discount", "bill", id, Map.of("discount", b.discount()), Map.of("discount", off), reason.strip()));
@@ -237,6 +238,7 @@ class Bills {
                 }
             }
             long[] discounts = BillMath.share(b.discount(), partTotals);
+            long[] charges = BillMath.share(b.charges(), partTotals);
             cancelOpen(actor, id, "Split into " + n + " bills");
             List<Bill> made = new ArrayList<>();
             for (int p = 0; p < n; p++) {
@@ -247,7 +249,7 @@ class Bills {
                     }
                 }
                 String label = (b.label() + " (" + (p + 1) + " of " + n + ")");
-                UUID part = insert(actor, b.branchId(), b.tableSessionId(), b.taxRegistrationId(), label.length() > 60 ? label.substring(label.length() - 60) : label, null, id, mine, discounts[p], b.discountReason());
+                UUID part = insert(actor, b.branchId(), b.tableSessionId(), b.taxRegistrationId(), label.length() > 60 ? label.substring(label.length() - 60) : label, null, id, mine, discounts[p], b.discountReason(), charges[p]);
                 made.add(view(actor, part));
             }
             publish("BillSplit", actor.tenantId(), id, b.branchId(), b.tableSessionId(), null);
@@ -432,7 +434,7 @@ class Bills {
     }
 
     /** What a receipt prints: the invoice as issued, or the open bill as it stands. */
-    record Receipt(Branches.Seller seller, String kind, String number, String date, String label, List<Line> lines, long subtotal, long discount, long cgst, long sgst, long roundOff,
+    record Receipt(Branches.Seller seller, String kind, String number, String date, String label, List<Line> lines, long subtotal, long discount, long cgst, long sgst, long charges, long roundOff,
                    long total, String status) {}
 
     Receipt receipt(Actor actor, UUID id) {
@@ -440,7 +442,7 @@ class Bills {
         Row r = row(id).orElseThrow();
         Branches.Seller seller = branches.seller(jdbc, b.branchId(), r.taxRegistrationId());
         String date = (b.settledAt() != null ? b.settledAt() : b.createdAt()).atZone(INDIA).toLocalDate().toString();
-        return new Receipt(seller, b.invoiceKind(), b.invoiceNumber(), date, b.label(), b.lines(), b.subtotal(), b.discount(), b.cgst(), b.sgst(), b.roundOff(), b.total(), b.status());
+        return new Receipt(seller, b.invoiceKind(), b.invoiceNumber(), date, b.label(), b.lines(), b.subtotal(), b.discount(), b.cgst(), b.sgst(), b.charges(), b.roundOff(), b.total(), b.status());
     }
 
     // ---- helpers
@@ -529,7 +531,9 @@ class Bills {
 
     private static String label(List<Item> items) {
         Set<String> tables = items.stream().map(Item::tableLabel).filter(java.util.Objects::nonNull).collect(Collectors.toCollection(LinkedHashSet::new));
+        boolean delivery = items.stream().allMatch(i -> "DELIVERY".equals(i.fulfilment())) && items.stream().map(Item::orderId).distinct().count() == 1;
         String text = tables.size() == 1 && items.stream().allMatch(i -> i.tableLabel() != null) ? "Table " + tables.iterator().next()
+                : delivery ? "Delivery " + items.getFirst().orderNumber()
                 : items.stream().map(Item::orderNumber).distinct().collect(Collectors.joining(", ", items.stream().map(Item::orderId).distinct().count() > 1 ? "Orders " : "Order ", ""));
         return text.length() > 60 ? text.substring(0, 57) + "..." : text;
     }

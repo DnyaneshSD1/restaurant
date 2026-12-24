@@ -69,7 +69,7 @@ AREAS = {
     "Menu and tables": "tax_rate menu_category menu_item menu_item_variant addon_group addon menu_item_addon_group combo_component branch_menu_item menu_item_schedule dining_table table_assignment qr_code table_session",
     "Orders and kitchen": "order_status order_transition orders order_item order_event order_number_counter kitchen_station station_category review",
     "Billing and payments": "bill bill_line invoice_series invoice credit_note register_shift gateway_account payment refund settlement webhook_event",
-    "Inventory and purchasing": "unit ingredient recipe recipe_line stock_batch stock_movement stock_balance stock_transfer supplier purchase_order purchase_order_line goods_receipt goods_receipt_line",
+    "Inventory and purchasing": "unit ingredient recipe recipe_line stock_batch stock_movement stock_balance stock_transfer stock_transfer_line supplier purchase_order purchase_order_line goods_receipt goods_receipt_line",
     "Delivery, integrations and messages": "delivery_zone delivery_partner delivery provider_connection provider_item_mapping provider_sync_log notification_template device_token notification outbox_event consumed_event",
     "Reports and AI": "sales_hourly item_daily forecast recommendation ai_message",
 }

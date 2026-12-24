@@ -1,13 +1,13 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test } from 'vitest';
-import { branch, manager, mockApi, order, publicMenu, renderAt, waiter } from '~/test-utils';
+import { branch, manager, mockApi, order, plan, publicMenu, renderAt, waiter } from '~/test-utils';
 import { NewOrder } from './new-order';
 import { Orders } from './orders';
 
 const quote = { subtotal: 18000, discount: 0, tax: 900, delivery: 0, total: 18900, unavailable: [] as string[] };
 const t1 = { id: 'tb1', branchId: 'b1', label: 'T1', seats: 4, active: true };
-const shop = { 'GET /me': { data: waiter }, 'GET /branches': { data: [branch] }, 'GET /tables': { data: [t1] }, 'GET /branches/b1/menu': { data: publicMenu }, 'POST /orders/quote': { data: quote } };
+const shop = { 'GET /me': { data: waiter }, 'GET /branches': { data: [branch] }, 'GET /tables': { data: [t1] }, 'GET /branches/b1/menu': { data: publicMenu }, 'POST /orders/quote': { data: quote }, 'GET /me/entitlements': plan(['delivery.own']) };
 
 test('an order shows what the kitchen needs and only the moves this person may make', async () => {
   let current = order;
@@ -84,4 +84,23 @@ test('extra items go to the same order with its version', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Add to the order' }));
   await screen.findByText('Went to /restaurant/orders');
   expect(calls.find((c) => c.path.endsWith('/lines'))?.body).toMatchObject({ version: 0, lines: [{ menuItemId: 'dal', quantity: 1 }] });
+});
+
+test('a phone order for delivery needs a full address, and the zone fee shows before sending', async () => {
+  const calls = mockApi({ ...shop, 'POST /orders/quote': (c) => ({ data: { ...quote, delivery: (c.body as { deliveryAddress?: unknown }).deliveryAddress ? 3000 : 0, total: 21900 } }),
+    'POST /orders': { status: 201, data: order }, 'GET /orders': { data: [] } });
+  renderAt(<NewOrder />);
+  await screen.findByRole('option', { name: 'Delivery' });
+  await userEvent.selectOptions(screen.getByLabelText('For'), 'DELIVERY');
+  await userEvent.click(await screen.findByRole('button', { name: 'Add Dal' }));
+  expect(screen.getByText("Enter the guest's name.")).toBeTruthy();
+  await userEvent.type(screen.getByLabelText("Guest's name"), 'Asha Rao');
+  await userEvent.type(screen.getByLabelText('Mobile number'), '98765000012');
+  await userEvent.type(screen.getByLabelText('Street address'), '4 Lake View Road');
+  await userEvent.type(screen.getByLabelText('City'), 'Bengaluru');
+  await userEvent.type(screen.getByLabelText('PIN code'), '560038');
+  expect(await screen.findByText('₹30.00')).toBeTruthy();
+  await userEvent.click(screen.getByRole('button', { name: 'Send to the kitchen' }));
+  await expect.poll(() => calls.find((c) => c.path === '/orders' && c.method === 'POST')?.body).toEqual({ branchId: 'b1', fulfilment: 'DELIVERY',
+    deliveryAddress: { name: 'Asha Rao', phone: '+919876500001', line1: '4 Lake View Road', city: 'Bengaluru', pinCode: '560038' }, lines: [{ menuItemId: 'dal', addonIds: [], quantity: 1 }] });
 });

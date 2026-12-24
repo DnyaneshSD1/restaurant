@@ -14,7 +14,7 @@
 | See bills | `bill.view` | **yes** | **yes** | **yes** | **yes** |  |  |  |
 | Add and edit branches | `branch.manage` | **yes** | **yes** |  |  |  |  |  |
 | Set zones and assign deliveries | `delivery.manage` | **yes** | **yes** | **yes** |  |  |  |  |
-| Pick up and deliver assigned orders | `delivery.perform` | **yes** | **yes** |  |  |  |  | **yes** |
+| Pick up and deliver assigned orders | `delivery.perform` | **yes** | **yes** | **yes** |  |  |  | **yes** |
 | Connect a payment account | `gateway.manage` | **yes** | **yes** |  |  |  |  |  |
 | Connect delivery platforms | `integration.manage` | **yes** | **yes** |  |  |  |  |  |
 | Change stock, recipes and ingredients | `inventory.adjust` | **yes** | **yes** | **yes** |  |  |  |  |

@@ -14,7 +14,7 @@ public final class LocalKafka {
     private LocalKafka() {}
 
     public static void main(String[] args) throws Exception {
-        EmbeddedKafkaKraftBroker broker = new EmbeddedKafkaKraftBroker(1, 1, "order.events", "billing.events");
+        EmbeddedKafkaKraftBroker broker = new EmbeddedKafkaKraftBroker(1, 1, "order.events", "billing.events", "inventory.events");
         broker.brokerProperties(Map.of("auto.create.topics.enable", "true"));
         broker.afterPropertiesSet();
         java.nio.file.Files.writeString(java.nio.file.Path.of("target/kafka-servers.txt"), broker.getBrokersAsString());

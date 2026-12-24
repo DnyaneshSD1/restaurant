@@ -56,6 +56,11 @@ public class GlobalExceptionHandler {
             log.info("Refused a duplicate: {}", sql.getMessage());
             return respond(ErrorCode.CONFLICT, "This already exists.", null, null);
         }
+        // A database rule the code should have caught first, such as goods arriving on a cancelled order.
+        if (e.getMostSpecificCause() instanceof SQLException sql && "23514".equals(sql.getSQLState())) {
+            log.warn("A database rule refused a change: {}", sql.getMessage());
+            return respond(ErrorCode.ILLEGAL_TRANSITION, "This change is not allowed now. Reload and try again.", null, null);
+        }
         return other(e);
     }
 

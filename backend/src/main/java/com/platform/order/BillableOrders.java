@@ -73,7 +73,7 @@ public class BillableOrders {
 
     public Where where(Actor actor, UUID orderId) {
         Where w = jdbc.sql("""
-                SELECT o.branch_id, o.table_session_id, coalesce('Table ' || d.label, 'Takeaway ' || o.number) AS place FROM orders o
+                SELECT o.branch_id, o.table_session_id, coalesce('Table ' || d.label, CASE o.fulfilment WHEN 'DELIVERY' THEN 'Delivery ' ELSE 'Takeaway ' END || o.number) AS place FROM orders o
                   LEFT JOIN table_session v ON v.tenant_id = o.tenant_id AND v.id = o.table_session_id LEFT JOIN dining_table d ON d.tenant_id = v.tenant_id AND d.id = v.table_id
                  WHERE o.tenant_id = current_tenant() AND o.id = ? AND o.status NOT IN ('CANCELLED','REJECTED')""").param(orderId).query(Where.class).optional().orElseThrow(ApiException::notFound);
         actor.requireBranch(w.branchId());
@@ -87,13 +87,20 @@ public class BillableOrders {
     public void paid(UUID tenantId, Collection<UUID> paidInFull) {
         for (UUID id : paidInFull) {
             jdbc.sql("UPDATE orders SET payment_status = 'SETTLED_OFFLINE', updated_at = now() WHERE tenant_id = current_tenant() AND id = ?").param(id).update();
-            record Now(UUID branchId, String status) {}
-            Now now = jdbc.sql("SELECT branch_id, status FROM orders WHERE tenant_id = current_tenant() AND id = ? FOR UPDATE").param(id).query(Now.class).single();
-            if ("READY".equals(now.status())) {
-                jdbc.sql("UPDATE orders SET status = 'COMPLETED', status_reason = NULL WHERE tenant_id = current_tenant() AND id = ?").param(id).update();
-                orders.publish("OrderCompleted", tenantId, id, now.branchId(), "COMPLETED");
+            record Now(UUID branchId, String status, String fulfilment) {}
+            Now now = jdbc.sql("SELECT branch_id, status, fulfilment FROM orders WHERE tenant_id = current_tenant() AND id = ? FOR UPDATE").param(id).query(Now.class).single();
+            // Served at the table or the counter, or already handed over at the door.
+            boolean done = "DELIVERY".equals(now.fulfilment()) ? "DELIVERED".equals(now.status()) : "READY".equals(now.status());
+            if (done) {
+                orders.complete(null, tenantId, id, now.branchId(), now.fulfilment(), now.status());
             }
         }
+    }
+
+    /** Delivery fees on these orders, charged on the bill after tax. */
+    public long fees(Collection<UUID> orderIds) {
+        return jdbc.sql("SELECT coalesce(sum(delivery_paise), 0) FROM orders WHERE tenant_id = current_tenant() AND id = ANY(?::uuid[])")
+                .param(orderIds.stream().map(UUID::toString).toArray(String[]::new)).query(Long.class).single();
     }
 
     /** After a paid bill is cancelled, its orders are owed again. */

@@ -51,7 +51,7 @@ class PlatformApp extends StatelessWidget {
         SignedOut() => SignInScreen(session: session),
         NeedsSecondStep(:final challengeId) => SecondStepScreen(session: session, challengeId: challengeId),
         Choosing(:final places) => ChooseScreen(session: session, places: places),
-        SignedIn(:final place) when session.app == AppKind.staff && place.homeScreen != 'DELIVERY' => WorkScreen(key: ValueKey(place.tenantId), session: session, place: place),
+        SignedIn(:final place) when session.app == AppKind.staff => WorkScreen(key: ValueKey(place.tenantId), session: session, place: place),
         SignedIn(:final place) => HomeScreen(session: session, place: place),
       },
     ),

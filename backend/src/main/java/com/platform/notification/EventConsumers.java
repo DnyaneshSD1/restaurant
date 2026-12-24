@@ -57,7 +57,7 @@ class EventConsumers {
         hub.toStaff(tenant, uuid((String) payload.get("branchId")), bill ? BILL_WATCHERS : ORDER_WATCHERS, customer == null ? Set.of() : Set.of(customer), body);
     }
 
-    @KafkaListener(id = "notices", topics = {"order.events", "billing.events"}, autoStartup = "${platform.consumers.enabled:true}")
+    @KafkaListener(id = "notices", topics = {"order.events", "billing.events", "inventory.events"}, autoStartup = "${platform.consumers.enabled:true}")
     void notices(ConsumerRecord<String, String> record) {
         UUID tenant = uuid(header(record, "tenant-id"));
         UUID event = uuid(header(record, "event-id"));

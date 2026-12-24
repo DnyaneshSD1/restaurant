@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/session/session.dart';
 import '../../core/theme/tokens.dart';
 
-/// Where people land until their own screens arrive: customers in Phase 7, delivery staff in Phase 5.
+/// Where customers land until their own screens arrive in Phase 7.
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key, required this.session, required this.place});
 

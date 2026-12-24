@@ -6,7 +6,7 @@ info:
   license:
     name: Proprietary
     identifier: LicenseRef-Proprietary
-  description: "The agreed contract for all ten phases. `x-phase` says when an operation is built; Phase 3 is the\
+  description: "The agreed contract for all ten phases. `x-phase` says when an operation is built; Phase 5 is the\
     \ current phase.\n\nThe active restaurant always comes from the access token, never from a path, header or body.\
     \ `x-access` is a permission code from the `permission` table, or who may call it: public, signed (verified\
     \ signature), user (anyone signed in), customer, member, platform. `x-feature` is a code from the `feature`\
@@ -5465,6 +5465,14 @@ paths:
       - bearer: []
       - cookie: []
       parameters:
+      - name: ingredientId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - &id001
+        $ref: '#/components/parameters/BranchId'
       - $ref: '#/components/parameters/Cursor'
       - $ref: '#/components/parameters/Limit'
       responses:
@@ -5620,6 +5628,61 @@ paths:
           $ref: '#/components/responses/E409'
         '422':
           $ref: '#/components/responses/E422'
+    get:
+      operationId: listTransfers
+      tags:
+      - Inventory
+      summary: Transfers in and out of my branches
+      x-phase: 5
+      x-access: inventory.view
+      x-feature: inventory.stock
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - $ref: '#/components/parameters/BranchId'
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: &id002
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Transfer'
+                  nextCursor:
+                    type:
+                    - string
+                    - 'null'
+                    description: Absent or null on the last page.
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
   /stock-transfers/{id}/receive:
     post:
       operationId: receiveTransfer
@@ -5920,6 +5983,18 @@ paths:
       - bearer: []
       - cookie: []
       parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - DRAFT
+          - SENT
+          - PART_RECEIVED
+          - RECEIVED
+          - CANCELLED
+      - *id001
       - $ref: '#/components/parameters/Cursor'
       - $ref: '#/components/parameters/Limit'
       responses:
@@ -6128,6 +6203,8 @@ paths:
           $ref: '#/components/responses/E402'
         '403':
           $ref: '#/components/responses/E403'
+      parameters:
+      - *id001
     post:
       operationId: createZone
       tags:
@@ -9154,6 +9231,767 @@ paths:
                 $ref: '#/components/schemas/Empty'
         '401':
           $ref: '#/components/responses/E401'
+  /ingredients/{id}:
+    put:
+      operationId: updateIngredient
+      tags:
+      - Inventory
+      summary: Rename or archive an ingredient
+      x-phase: 5
+      x-access: inventory.adjust
+      x-feature: inventory.stock
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: &id003
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Ingredient'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: *id002
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/Ingredient'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+        '422':
+          $ref: '#/components/responses/E422'
+  /branches/{branchId}/stock/{ingredientId}:
+    put:
+      operationId: setReorderLevel
+      tags:
+      - Inventory
+      summary: Set the level that raises a low-stock alert
+      x-phase: 5
+      x-access: inventory.adjust
+      x-feature: inventory.alerts
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - name: branchId
+        in: path
+        required: true
+        schema: *id003
+      - name: ingredientId
+        in: path
+        required: true
+        schema: *id003
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StockLevel'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: *id002
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/Stock'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+        '422':
+          $ref: '#/components/responses/E422'
+  /stock-transfers/{id}/cancel:
+    post:
+      operationId: cancelTransfer
+      tags:
+      - Inventory
+      summary: Cancel a transfer that has not arrived; the stock returns
+      x-phase: 5
+      x-access: inventory.adjust
+      x-feature: inventory.stock
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id003
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: *id002
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/Transfer'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+        '422':
+          $ref: '#/components/responses/E422'
+  /suppliers/{id}:
+    put:
+      operationId: updateSupplier
+      tags:
+      - Inventory
+      summary: Change or archive a supplier
+      x-phase: 5
+      x-access: purchase.manage
+      x-feature: inventory.purchasing
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id003
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Supplier'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: *id002
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/Supplier'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+        '422':
+          $ref: '#/components/responses/E422'
+  /purchase-orders/{id}:
+    get:
+      operationId: getPurchaseOrder
+      tags:
+      - Inventory
+      summary: A purchase order with what has arrived
+      x-phase: 5
+      x-access: purchase.manage
+      x-feature: inventory.purchasing
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id003
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: *id002
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/PurchaseOrder'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+    put:
+      operationId: updatePurchaseOrder
+      tags:
+      - Inventory
+      summary: Change a draft purchase order
+      x-phase: 5
+      x-access: purchase.manage
+      x-feature: inventory.purchasing
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id003
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurchaseOrder'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: *id002
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/PurchaseOrder'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+        '422':
+          $ref: '#/components/responses/E422'
+  /purchase-orders/{id}/send:
+    post:
+      operationId: sendPurchaseOrder
+      tags:
+      - Inventory
+      summary: Mark as sent to the supplier; lines are then fixed
+      x-phase: 5
+      x-access: purchase.manage
+      x-feature: inventory.purchasing
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id003
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OfflineSettle'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: *id002
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/PurchaseOrder'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+        '422':
+          $ref: '#/components/responses/E422'
+  /purchase-orders/{id}/close:
+    post:
+      operationId: closePurchaseOrder
+      tags:
+      - Inventory
+      summary: Stop waiting for the rest of the order
+      x-phase: 5
+      x-access: purchase.manage
+      x-feature: inventory.purchasing
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id003
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OfflineSettle'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: *id002
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/PurchaseOrder'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+        '422':
+          $ref: '#/components/responses/E422'
+  /purchase-orders/{id}/cancel:
+    post:
+      operationId: cancelPurchaseOrder
+      tags:
+      - Inventory
+      summary: Cancel before anything arrives
+      x-phase: 5
+      x-access: purchase.manage
+      x-feature: inventory.purchasing
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id003
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: *id002
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/PurchaseOrder'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+        '422':
+          $ref: '#/components/responses/E422'
+  /inventory/alerts:
+    get:
+      operationId: inventoryAlerts
+      tags:
+      - Inventory
+      summary: Low stock and batches expiring within a week
+      x-phase: 5
+      x-access: inventory.view
+      x-feature: inventory.alerts
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - $ref: '#/components/parameters/BranchId'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: *id002
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/InventoryAlerts'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+  /inventory/report:
+    get:
+      operationId: inventoryReport
+      tags:
+      - Inventory
+      summary: Opening, received, used, wasted and closing stock for a period
+      x-phase: 5
+      x-access: inventory.view
+      x-feature: inventory.reports
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - name: branchId
+        in: query
+        required: true
+        schema: *id003
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: *id002
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/InventoryReport'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+  /delivery-zones/{id}:
+    put:
+      operationId: updateDeliveryZone
+      tags:
+      - Delivery
+      summary: Change or switch off a zone
+      x-phase: 5
+      x-access: delivery.manage
+      x-feature: delivery.own
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id003
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeliveryZone'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: *id002
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/DeliveryZone'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+        '422':
+          $ref: '#/components/responses/E422'
+  /delivery-partners/{id}:
+    put:
+      operationId: updateDeliveryPartner
+      tags:
+      - Delivery
+      summary: Change or switch off a partner
+      x-phase: 5
+      x-access: delivery.manage
+      x-feature: delivery.own
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id003
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeliveryPartner'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: *id002
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/DeliveryPartner'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+        '422':
+          $ref: '#/components/responses/E422'
+  /deliveries:
+    get:
+      operationId: listDeliveries
+      tags:
+      - Delivery
+      summary: Open delivery orders, to assign and follow
+      x-phase: 5
+      x-access: delivery.manage
+      x-feature: delivery.own
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - $ref: '#/components/parameters/BranchId'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: *id002
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Delivery'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
 components:
   securitySchemes:
     bearer:
@@ -9818,7 +10656,14 @@ components:
       required:
       - id
       - orderId
+      - number
+      - status
       - address
+      - items
+      - total
+      - cashToCollect
+      - version
+      - allowedNext
       properties:
         id:
           type: string
@@ -9829,7 +10674,7 @@ components:
         partnerName:
           type: string
         address:
-          $ref: '#/components/schemas/Address'
+          $ref: '#/components/schemas/DeliveryAddress'
         promisedAt:
           type: string
           format: date-time
@@ -9839,6 +10684,51 @@ components:
         deliveredAt:
           type: string
           format: date-time
+        number:
+          type: string
+        branchId: *id003
+        branchName:
+          type: string
+        status:
+          type: string
+        zone:
+          type: string
+        customerName:
+          type: string
+        phone:
+          $ref: '#/components/schemas/Phone'
+        landmark:
+          type: string
+        notes:
+          type: string
+        items:
+          type: array
+          items:
+            type: object
+            required:
+            - name
+            - quantity
+            properties:
+              name:
+                type: string
+              quantity:
+                type: integer
+        total:
+          $ref: '#/components/schemas/Paise'
+        cashToCollect:
+          $ref: '#/components/schemas/Paise'
+          description: Zero once the bill is paid
+        partnerId: *id003
+        assignedAt:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          description: The order's version, for moving it
+        allowedNext:
+          type: array
+          items:
+            type: string
     DeliveryAssign:
       type: object
       required:
@@ -9856,6 +10746,7 @@ components:
         id:
           type: string
           format: uuid
+          readOnly: true
         name:
           type: string
         phone:
@@ -9867,6 +10758,9 @@ components:
           type: string
         active:
           type: boolean
+        memberName:
+          type: string
+          readOnly: true
     DeliveryZone:
       type: object
       required:
@@ -9878,6 +10772,7 @@ components:
         id:
           type: string
           format: uuid
+          readOnly: true
         branchId:
           type: string
           format: uuid
@@ -9895,6 +10790,8 @@ components:
           $ref: '#/components/schemas/Paise'
         etaMinutes:
           type: integer
+        active:
+          type: boolean
     DeviceToken:
       type: object
       required:
@@ -10180,6 +11077,7 @@ components:
         id:
           type: string
           format: uuid
+          readOnly: true
         name:
           type: string
         baseUnit:
@@ -10188,6 +11086,9 @@ components:
           - g
           - ml
           - pc
+        archived:
+          type: boolean
+          description: Hidden from new recipes and orders; its history stays.
     Invitation:
       type: object
       required:
@@ -10677,6 +11578,19 @@ components:
         at:
           type: string
           format: date-time
+        branchId: *id003
+        name:
+          type: string
+        sourceType:
+          type: string
+          enum:
+          - ORDER_ITEM
+          - RECEIPT_LINE
+          - TRANSFER
+          - COUNT
+          - WASTE
+        actorName:
+          type: string
     MovementInput:
       type: object
       required:
@@ -10919,6 +11833,8 @@ components:
         priority:
           type: integer
           description: 1 is a rush order
+        deliveryDetails:
+          $ref: '#/components/schemas/OrderDelivery'
     OrderEvent:
       type: object
       required:
@@ -10972,6 +11888,8 @@ components:
           type: string
           format: uuid
           description: Staff only. Customers send tableSessionId.
+        deliveryAddress:
+          $ref: '#/components/schemas/DeliveryAddress'
     OrderLine:
       type: object
       required:
@@ -11416,6 +12334,13 @@ components:
           type: string
         unitCost:
           $ref: '#/components/schemas/Paise'
+        name:
+          type: string
+          readOnly: true
+        received:
+          type: number
+          description: In the unit of the line
+          readOnly: true
     PurchaseOrder:
       type: object
       required:
@@ -11426,6 +12351,7 @@ components:
         id:
           type: string
           format: uuid
+          readOnly: true
         branchId:
           type: string
           format: uuid
@@ -11440,6 +12366,7 @@ components:
           - PART_RECEIVED
           - RECEIVED
           - CANCELLED
+          readOnly: true
         expectedOn:
           type: string
           format: date
@@ -11447,6 +12374,27 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PurchaseLine'
+        supplierName:
+          type: string
+          readOnly: true
+        branchName:
+          type: string
+          readOnly: true
+        notes:
+          type: string
+          maxLength: 500
+        total:
+          $ref: '#/components/schemas/Paise'
+          readOnly: true
+        version:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+          readOnly: true
+        cancelReason:
+          type: string
+          readOnly: true
     QrCode:
       type: object
       required:
@@ -11529,6 +12477,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ReceiptLine'
+        approveOverReceipt:
+          type: boolean
+          description: Accept more than was ordered. Needs inventory.adjust as well.
     ReceiptLine:
       type: object
       required:
@@ -11543,6 +12494,9 @@ components:
         expiresOn:
           type: string
           format: date
+        batchCode:
+          type: string
+          maxLength: 40
     Recipe:
       type: object
       required:
@@ -11555,6 +12509,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RecipeLine'
+        variantName:
+          type: string
+          readOnly: true
     RecipeLine:
       type: object
       required:
@@ -11569,6 +12526,9 @@ components:
           type: number
         unit:
           type: string
+        name:
+          type: string
+          readOnly: true
     Recommendation:
       type: object
       required:
@@ -12016,6 +12976,14 @@ components:
           type: number
         value:
           $ref: '#/components/schemas/Paise'
+        unitCost:
+          type: number
+          description: Average cost in paise of one base unit, such as one gram
+          readOnly: true
+        low:
+          type: boolean
+          description: At or below the reorder level
+          readOnly: true
     Subscription:
       type: object
       required:
@@ -12115,6 +13083,7 @@ components:
         id:
           type: string
           format: uuid
+          readOnly: true
         name:
           type: string
         phone:
@@ -12125,6 +13094,8 @@ components:
           $ref: '#/components/schemas/Gstin'
         address:
           type: string
+        archived:
+          type: boolean
     SyncEntry:
       type: object
       required:
@@ -12304,17 +13275,37 @@ components:
       type: object
       required:
       - id
+      - fromBranchId
+      - toBranchId
       - status
+      - lines
+      - createdAt
       properties:
-        id:
+        id: *id003
+        fromBranchId: *id003
+        toBranchId: *id003
+        fromBranch:
           type: string
-          format: uuid
+        toBranch:
+          type: string
         status:
           type: string
           enum:
           - SENT
           - RECEIVED
           - CANCELLED
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecipeLine'
+        note:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        receivedAt:
+          type: string
+          format: date-time
     TransferInput:
       type: object
       required:
@@ -12332,6 +13323,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RecipeLine'
+        note:
+          type: string
+          maxLength: 300
     Transition:
       type: object
       description: version must match the order, or the API answers 409.
@@ -12494,3 +13488,191 @@ components:
       properties:
         rush:
           type: boolean
+    StockLevel:
+      type: object
+      required:
+      - reorderLevel
+      properties:
+        reorderLevel:
+          type:
+          - number
+          - 'null'
+          minimum: 0
+          description: In the base unit. Null switches the alert off.
+    DeliveryAddress:
+      type: object
+      required:
+      - name
+      - phone
+      - line1
+      - city
+      - pinCode
+      properties:
+        name:
+          type: string
+          maxLength: 80
+        phone:
+          $ref: '#/components/schemas/Phone'
+        line1:
+          type: string
+          maxLength: 200
+        line2:
+          type: string
+          maxLength: 200
+        landmark:
+          type: string
+          maxLength: 120
+        city:
+          type: string
+          maxLength: 80
+        pinCode:
+          $ref: '#/components/schemas/PinCode'
+      description: Where a delivery goes, typed by staff for a phone order. Shown only to the restaurant and the
+        person delivering it.
+    OrderDelivery:
+      type: object
+      readOnly: true
+      required:
+      - zone
+      - area
+      properties:
+        zone:
+          type: string
+        area:
+          type: string
+          description: Locality and PIN code, for screens that should not show the full address
+        partnerName:
+          type: string
+        assignedAt:
+          type: string
+          format: date-time
+        pickedUpAt:
+          type: string
+          format: date-time
+        deliveredAt:
+          type: string
+          format: date-time
+        promisedAt:
+          type: string
+          format: date-time
+    InventoryAlerts:
+      type: object
+      required:
+      - low
+      - expiring
+      properties:
+        low:
+          type: array
+          items:
+            type: object
+            required:
+            - branchId
+            - branchName
+            - ingredientId
+            - name
+            - unit
+            - quantity
+            - reorderLevel
+            properties:
+              branchId: *id003
+              branchName:
+                type: string
+              ingredientId: *id003
+              name:
+                type: string
+              unit:
+                type: string
+              quantity:
+                type: number
+              reorderLevel:
+                type: number
+        expiring:
+          type: array
+          items:
+            type: object
+            required:
+            - batchId
+            - branchName
+            - name
+            - expiresOn
+            - received
+            - unit
+            properties:
+              batchId: *id003
+              branchId: *id003
+              branchName:
+                type: string
+              ingredientId: *id003
+              name:
+                type: string
+              batchCode:
+                type: string
+              expiresOn:
+                type: string
+                format: date
+              received:
+                type: number
+              unit:
+                type: string
+    InventoryReport:
+      type: object
+      required:
+      - from
+      - to
+      - rows
+      - usedValue
+      - wastedValue
+      - receivedValue
+      - stockValue
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        rows:
+          type: array
+          items:
+            type: object
+            required:
+            - ingredientId
+            - name
+            - unit
+            - opening
+            - received
+            - used
+            - wasted
+            - adjusted
+            - transferred
+            - closing
+            properties:
+              ingredientId: *id003
+              name:
+                type: string
+              unit:
+                type: string
+              opening:
+                type: number
+              received:
+                type: number
+              used:
+                type: number
+                description: Taken by orders, less returns from cancelled ones
+              wasted:
+                type: number
+              adjusted:
+                type: number
+              transferred:
+                type: number
+                description: In less out
+              closing:
+                type: number
+        usedValue:
+          $ref: '#/components/schemas/Paise'
+        wastedValue:
+          $ref: '#/components/schemas/Paise'
+        receivedValue:
+          $ref: '#/components/schemas/Paise'
+        stockValue:
+          $ref: '#/components/schemas/Paise'

@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -52,9 +53,13 @@ class Orders {
     private final AuditLog audit;
     private final ObjectMapper json;
     private final Clock clock;
+    private final List<OrderHooks> hooks;
+    private final ObjectProvider<DeliveryDesk> deliveryDesk;
 
     Orders(JdbcClient jdbc, TenantTransactions transactions, Entitlements entitlements, Branches branches, TableSessions sessions, Memberships memberships, Pricing pricing,
-           OrderReader reader, Outbox outbox, AuditLog audit, ObjectMapper json, Clock clock) {
+           OrderReader reader, Outbox outbox, AuditLog audit, ObjectMapper json, Clock clock, List<OrderHooks> hooks, ObjectProvider<DeliveryDesk> deliveryDesk) {
+        this.hooks = hooks;
+        this.deliveryDesk = deliveryDesk;
         this.jdbc = jdbc;
         this.transactions = transactions;
         this.entitlements = entitlements;
@@ -70,11 +75,19 @@ class Orders {
     }
 
     Quote quote(Actor actor, Input in) {
-        return transactions.in(shop(actor, in.branchId(), true), () -> {
+        TenantContext shop = shop(actor, in.branchId(), true);
+        if (in.deliveryAddress() != null) {
+            deliveryAllowed(actor, in);
+        }
+        return transactions.in(shop, () -> {
             Pricing.Priced p = pricing.price(branches.trading(jdbc, in.branchId()), in.lines());
             long subtotal = p.lines().stream().mapToLong(Pricing.Line::total).sum();
             long tax = Pricing.tax(p.lines());
-            return new Quote(subtotal, 0, tax, 0, subtotal + tax, List.copyOf(p.unavailable()));
+            long fee = 0;
+            if ("DELIVERY".equals(in.fulfilment()) && in.deliveryAddress() != null) {
+                fee = deliveryQuote(actor, in, subtotal).fee();
+            }
+            return new Quote(subtotal, 0, tax, fee, subtotal + tax + fee, List.copyOf(p.unavailable()));
         });
     }
 
@@ -83,6 +96,7 @@ class Orders {
             throw new ApiException(ErrorCode.BAD_REQUEST, "The Idempotency-Key must have 16 to 64 characters.");
         }
         TenantContext shop = shop(actor, in.branchId(), true);
+        deliveryAllowed(actor, in);
         boolean staff = actor.kind() == Actor.Kind.STAFF;
         // The caller is part of the key, so nobody can fetch another person's order by guessing one.
         String key = actor.userId() + ":" + clientKey;
@@ -99,15 +113,22 @@ class Orders {
             UUID customer = staff ? null : customer(shop);
             Pricing.Priced priced = pricing.price(branch, in.lines());
             List<Pricing.Line> lines = available(priced);
+            long subtotal = lines.stream().mapToLong(Pricing.Line::total).sum();
+            DeliveryDesk.Quote drop = "DELIVERY".equals(in.fulfilment()) ? deliveryQuote(actor, in, subtotal) : null;
             UUID id = UUID.randomUUID();
             jdbc.sql("""
-                    INSERT INTO orders (id, tenant_id, branch_id, customer_id, table_session_id, submitted_by, number, fulfilment, source, tax_treatment, notes, subtotal_paise, tax_paise, idempotency_key)
-                    VALUES (:id, :tenant, :branch, :customer::uuid, :session::uuid, :member::uuid, :number, :fulfilment, :source, :treatment, :notes, :subtotal, :tax, :key)""")
+                    INSERT INTO orders (id, tenant_id, branch_id, customer_id, table_session_id, submitted_by, number, fulfilment, source, tax_treatment, notes, subtotal_paise, tax_paise, idempotency_key,
+                                        delivery_paise, delivery_address)
+                    VALUES (:id, :tenant, :branch, :customer::uuid, :session::uuid, :member::uuid, :number, :fulfilment, :source, :treatment, :notes, :subtotal, :tax, :key, :fee, :address::jsonb)""")
                     .param("id", id).param("tenant", shop.tenantId()).param("branch", branch.id()).param("customer", customer).param("session", visit == null ? null : visit.id())
                     .param("member", staff ? memberships.idOf(jdbc, actor.userId()) : null).param("number", nextNumber(shop.tenantId(), branch)).param("fulfilment", in.fulfilment())
                     .param("source", source(actor, visit)).param("treatment", priced.taxTreatment()).param("notes", blankToNull(in.notes()))
-                    .param("subtotal", lines.stream().mapToLong(Pricing.Line::total).sum()).param("tax", Pricing.tax(lines)).param("key", key).update();
+                    .param("subtotal", subtotal).param("tax", Pricing.tax(lines)).param("key", key)
+                    .param("fee", drop == null ? 0 : drop.fee()).param("address", drop == null ? null : json.writeValueAsString(address(in.deliveryAddress(), drop))).update();
             insertLines(shop.tenantId(), id, lines);
+            if (drop != null) {
+                deliveryDesk.getObject().open(shop.tenantId(), id, drop, clock.instant().plusSeconds(60L * drop.etaMinutes()));
+            }
             publish("OrderPlaced", shop.tenantId(), id, branch.id(), "CREATED");
             if (staff && actor.can("order.advance")) { // staff stand by their own order; a guest's waits for someone to confirm it
                 jdbc.sql("UPDATE orders SET status = 'CONFIRMED' WHERE tenant_id = current_tenant() AND id = ?").param(id).update();
@@ -118,10 +139,7 @@ class Orders {
     }
 
     private TableSessions.Visit visit(TenantContext shop, boolean staff, Input in) {
-        if ("DELIVERY".equals(in.fulfilment())) {
-            throw ApiException.field("fulfilment", "Delivery is not available yet.");
-        }
-        if ("TAKEAWAY".equals(in.fulfilment())) {
+        if ("TAKEAWAY".equals(in.fulfilment()) || "DELIVERY".equals(in.fulfilment())) {
             return null;
         }
         TableSessions.Visit visit;
@@ -180,14 +198,73 @@ class Orders {
             if (needsReason && why == null) {
                 throw ApiException.field("reason", "Give a reason.");
             }
+            OrderHooks.Moment moment = new OrderHooks.Moment(shop.tenantId(), id, order.branchId(), order.fulfilment(), order.status(), to);
+            hooks.forEach(h -> h.check(actor, moment));
             jdbc.sql("UPDATE orders SET status = ?, status_reason = ? WHERE tenant_id = current_tenant() AND id = ?").param(to).param(why).param(id).update();
             dishes(id, to);
+            hooks.forEach(h -> h.moved(actor, moment));
             publish("Order" + camel(to), shop.tenantId(), id, order.branchId(), to);
+            // A delivery paid for before it arrives is finished the moment it is handed over.
+            if ("DELIVERED".equals(to) && !"UNPAID".equals(order.paymentStatus())) {
+                complete(actor, shop.tenantId(), id, order.branchId(), order.fulfilment(), to);
+            }
             if (Set.of("CANCELLED", "REJECTED").contains(to)) {
                 audit.write(jdbc, new AuditLog.Entry(shop.tenantId(), actor.userId(), actor.kind() == Actor.Kind.STAFF ? By.MEMBER : By.CUSTOMER, camel(to) + " an order", "orders", id, Map.of("status", order.status()), Map.of("status", to), why));
             }
             return reader.one(actor, id);
         });
+    }
+
+    /** Finishes a paid order that has reached its end: served at the table or the counter, or handed over at the door. */
+    void complete(Actor actor, UUID tenant, UUID id, UUID branch, String fulfilment, String from) {
+        jdbc.sql("UPDATE orders SET status = 'COMPLETED', status_reason = NULL WHERE tenant_id = current_tenant() AND id = ?").param(id).update();
+        OrderHooks.Moment moment = new OrderHooks.Moment(tenant, id, branch, fulfilment, from, "COMPLETED");
+        hooks.forEach(h -> h.moved(actor, moment));
+        publish("OrderCompleted", tenant, id, branch, "COMPLETED");
+    }
+
+    /** Checked before the order's transaction: the plan check opens its own. */
+    private void deliveryAllowed(Actor actor, Input in) {
+        if (!"DELIVERY".equals(in.fulfilment())) {
+            return;
+        }
+        if (actor.kind() != Actor.Kind.STAFF) {
+            throw ApiException.field("fulfilment", "Delivery orders from the customer app arrive with the app itself.");
+        }
+        entitlements.require(actor.tenant(), "delivery.own", true);
+    }
+
+    private DeliveryDesk.Quote deliveryQuote(Actor actor, Input in, long subtotal) {
+        if (in.deliveryAddress() == null) {
+            throw ApiException.field("deliveryAddress", "Enter where the order goes.");
+        }
+        DeliveryDesk desk = deliveryDesk.getIfAvailable();
+        if (desk == null) {
+            throw ApiException.field("fulfilment", "Delivery is not set up.");
+        }
+        DeliveryDesk.Quote q = desk.quote(in.branchId(), in.deliveryAddress().pinCode());
+        if (subtotal < q.minimumOrder()) {
+            throw ApiException.field("lines", "Delivery to " + q.zone() + " needs an order of at least ₹" + q.minimumOrder() / 100 + ".");
+        }
+        return q;
+    }
+
+    /** The address as stored on the order, with the zone and a short area for screens that need no more. */
+    private static Map<String, Object> address(OrderData.DeliveryAddress a, DeliveryDesk.Quote q) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("name", a.name().strip());
+        out.put("phone", a.phone());
+        out.put("line1", a.line1().strip());
+        if (blankToNull(a.line2()) != null) {
+            out.put("line2", a.line2().strip());
+        }
+        if (blankToNull(a.landmark()) != null) {
+            out.put("landmark", a.landmark().strip());
+        }
+        out.put("city", a.city().strip());
+        out.put("pinCode", a.pinCode());
+        out.put("zone", q.zone());
+        return out;
     }
 
     /** Dishes follow the order: all done when it is ready, stopped when it is cancelled or rejected. */
@@ -296,7 +373,12 @@ class Orders {
             if ("order.ready".equals(template) && i.submitterUserId() != null) {
                 people.add(i.submitterUserId());
             }
-            people.addAll(sessions.assignees(i.tableId()));
+            if (i.tableId() != null) {
+                people.addAll(sessions.assignees(i.tableId()));
+            }
+            for (OrderHooks h : hooks) {
+                people.addAll(h.alsoTell(order, type));
+            }
             if (people.isEmpty()) {
                 people.addAll(memberships.usersWith(jdbc, branch, "order.advance"));
             }

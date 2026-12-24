@@ -1510,7 +1510,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Transfers in and out of my branches */
+        get: operations["listTransfers"];
         put?: never;
         /** Send stock to another branch */
         post: operations["createTransfer"];
@@ -2516,6 +2517,228 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ingredients/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Rename or archive an ingredient */
+        put: operations["updateIngredient"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/branches/{branchId}/stock/{ingredientId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set the level that raises a low-stock alert */
+        put: operations["setReorderLevel"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stock-transfers/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel a transfer that has not arrived; the stock returns */
+        post: operations["cancelTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/suppliers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change or archive a supplier */
+        put: operations["updateSupplier"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/purchase-orders/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A purchase order with what has arrived */
+        get: operations["getPurchaseOrder"];
+        /** Change a draft purchase order */
+        put: operations["updatePurchaseOrder"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/purchase-orders/{id}/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark as sent to the supplier; lines are then fixed */
+        post: operations["sendPurchaseOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/purchase-orders/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop waiting for the rest of the order */
+        post: operations["closePurchaseOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/purchase-orders/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel before anything arrives */
+        post: operations["cancelPurchaseOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/inventory/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Low stock and batches expiring within a week */
+        get: operations["inventoryAlerts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/inventory/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Opening, received, used, wasted and closing stock for a period */
+        get: operations["inventoryReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/delivery-zones/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change or switch off a zone */
+        put: operations["updateDeliveryZone"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/delivery-partners/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change or switch off a partner */
+        put: operations["updateDeliveryPartner"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Open delivery orders, to assign and follow */
+        get: operations["listDeliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2757,13 +2980,37 @@ export interface components {
             /** Format: uuid */
             orderId: string;
             partnerName?: string;
-            address: components["schemas"]["Address"];
+            address: components["schemas"]["DeliveryAddress"];
             /** Format: date-time */
             promisedAt?: string;
             /** Format: date-time */
             pickedUpAt?: string;
             /** Format: date-time */
             deliveredAt?: string;
+            number: string;
+            /** Format: uuid */
+            branchId?: string;
+            branchName?: string;
+            status: string;
+            zone?: string;
+            customerName?: string;
+            phone?: components["schemas"]["Phone"];
+            landmark?: string;
+            notes?: string;
+            items: {
+                name: string;
+                quantity: number;
+            }[];
+            total: components["schemas"]["Paise"];
+            /** @description Zero once the bill is paid */
+            cashToCollect: components["schemas"]["Paise"];
+            /** Format: uuid */
+            partnerId?: string;
+            /** Format: date-time */
+            assignedAt?: string;
+            /** @description The order's version, for moving it */
+            version: number;
+            allowedNext: string[];
         };
         DeliveryAssign: {
             /** Format: uuid */
@@ -2771,17 +3018,18 @@ export interface components {
         };
         DeliveryPartner: {
             /** Format: uuid */
-            id?: string;
+            readonly id?: string;
             name: string;
             phone?: components["schemas"]["Phone"];
             /** Format: uuid */
             membershipId?: string;
             provider?: string;
             active: boolean;
+            readonly memberName?: string;
         };
         DeliveryZone: {
             /** Format: uuid */
-            id?: string;
+            readonly id?: string;
             /** Format: uuid */
             branchId: string;
             name: string;
@@ -2790,6 +3038,7 @@ export interface components {
             fee: components["schemas"]["Paise"];
             minimumOrder?: components["schemas"]["Paise"];
             etaMinutes: number;
+            active?: boolean;
         };
         DeviceToken: {
             token: string;
@@ -2898,10 +3147,12 @@ export interface components {
         };
         Ingredient: {
             /** Format: uuid */
-            id?: string;
+            readonly id?: string;
             name: string;
             /** @enum {string} */
             baseUnit: "g" | "ml" | "pc";
+            /** @description Hidden from new recipes and orders; its history stays. */
+            archived?: boolean;
         };
         Invitation: {
             /** Format: uuid */
@@ -3081,6 +3332,12 @@ export interface components {
             reason?: string;
             /** Format: date-time */
             at: string;
+            /** Format: uuid */
+            branchId?: string;
+            name?: string;
+            /** @enum {string} */
+            sourceType?: "ORDER_ITEM" | "RECEIPT_LINE" | "TRANSFER" | "COUNT" | "WASTE";
+            actorName?: string;
         };
         MovementInput: {
             /** Format: uuid */
@@ -3168,6 +3425,7 @@ export interface components {
             statusReason?: string;
             /** @description 1 is a rush order */
             priority?: number;
+            deliveryDetails?: components["schemas"]["OrderDelivery"];
         };
         OrderEvent: {
             seq: number;
@@ -3195,6 +3453,7 @@ export interface components {
              * @description Staff only. Customers send tableSessionId.
              */
             tableId?: string;
+            deliveryAddress?: components["schemas"]["DeliveryAddress"];
         };
         OrderLine: {
             /** Format: uuid */
@@ -3368,19 +3627,30 @@ export interface components {
             quantity: number;
             unit: string;
             unitCost: components["schemas"]["Paise"];
+            readonly name?: string;
+            /** @description In the unit of the line */
+            readonly received?: number;
         };
         PurchaseOrder: {
             /** Format: uuid */
-            id?: string;
+            readonly id?: string;
             /** Format: uuid */
             branchId: string;
             /** Format: uuid */
             supplierId: string;
             /** @enum {string} */
-            status?: "DRAFT" | "SENT" | "PART_RECEIVED" | "RECEIVED" | "CANCELLED";
+            readonly status?: "DRAFT" | "SENT" | "PART_RECEIVED" | "RECEIVED" | "CANCELLED";
             /** Format: date */
             expectedOn?: string;
             lines: components["schemas"]["PurchaseLine"][];
+            readonly supplierName?: string;
+            readonly branchName?: string;
+            notes?: string;
+            readonly total?: components["schemas"]["Paise"];
+            version?: number;
+            /** Format: date-time */
+            readonly createdAt?: string;
+            readonly cancelReason?: string;
         };
         QrCode: {
             /** Format: uuid */
@@ -3420,6 +3690,8 @@ export interface components {
             id?: string;
             supplierInvoiceNo?: string;
             lines: components["schemas"]["ReceiptLine"][];
+            /** @description Accept more than was ordered. Needs inventory.adjust as well. */
+            approveOverReceipt?: boolean;
         };
         ReceiptLine: {
             /** Format: uuid */
@@ -3427,17 +3699,20 @@ export interface components {
             quantity: number;
             /** Format: date */
             expiresOn?: string;
+            batchCode?: string;
         };
         Recipe: {
             /** Format: uuid */
             variantId?: string;
             lines: components["schemas"]["RecipeLine"][];
+            readonly variantName?: string;
         };
         RecipeLine: {
             /** Format: uuid */
             ingredientId: string;
             quantity: number;
             unit: string;
+            readonly name?: string;
         };
         Recommendation: {
             /** Format: uuid */
@@ -3626,6 +3901,10 @@ export interface components {
             quantity: number;
             reorderLevel?: number;
             value: components["schemas"]["Paise"];
+            /** @description Average cost in paise of one base unit, such as one gram */
+            readonly unitCost?: number;
+            /** @description At or below the reorder level */
+            readonly low?: boolean;
         };
         Subscription: {
             /** Format: uuid */
@@ -3663,12 +3942,13 @@ export interface components {
         };
         Supplier: {
             /** Format: uuid */
-            id?: string;
+            readonly id?: string;
             name: string;
             phone?: components["schemas"]["Phone"];
             email?: string;
             gstin?: components["schemas"]["Gstin"];
             address?: string;
+            archived?: boolean;
         };
         SyncEntry: {
             operation: string;
@@ -3744,8 +4024,20 @@ export interface components {
         Transfer: {
             /** Format: uuid */
             id: string;
+            /** Format: uuid */
+            fromBranchId: string;
+            /** Format: uuid */
+            toBranchId: string;
+            fromBranch?: string;
+            toBranch?: string;
             /** @enum {string} */
             status: "SENT" | "RECEIVED" | "CANCELLED";
+            lines: components["schemas"]["RecipeLine"][];
+            note?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            receivedAt?: string;
         };
         TransferInput: {
             /** Format: uuid */
@@ -3753,6 +4045,7 @@ export interface components {
             /** Format: uuid */
             toBranchId: string;
             lines: components["schemas"]["RecipeLine"][];
+            note?: string;
         };
         /** @description version must match the order, or the API answers 409. */
         Transition: {
@@ -3825,6 +4118,87 @@ export interface components {
         };
         Rush: {
             rush: boolean;
+        };
+        StockLevel: {
+            /** @description In the base unit. Null switches the alert off. */
+            reorderLevel: number | null;
+        };
+        /** @description Where a delivery goes, typed by staff for a phone order. Shown only to the restaurant and the person delivering it. */
+        DeliveryAddress: {
+            name: string;
+            phone: components["schemas"]["Phone"];
+            line1: string;
+            line2?: string;
+            landmark?: string;
+            city: string;
+            pinCode: components["schemas"]["PinCode"];
+        };
+        OrderDelivery: {
+            zone: string;
+            /** @description Locality and PIN code, for screens that should not show the full address */
+            area: string;
+            partnerName?: string;
+            /** Format: date-time */
+            assignedAt?: string;
+            /** Format: date-time */
+            pickedUpAt?: string;
+            /** Format: date-time */
+            deliveredAt?: string;
+            /** Format: date-time */
+            promisedAt?: string;
+        };
+        InventoryAlerts: {
+            low: {
+                /** Format: uuid */
+                branchId: string;
+                branchName: string;
+                /** Format: uuid */
+                ingredientId: string;
+                name: string;
+                unit: string;
+                quantity: number;
+                reorderLevel: number;
+            }[];
+            expiring: {
+                /** Format: uuid */
+                batchId: string;
+                /** Format: uuid */
+                branchId?: string;
+                branchName: string;
+                /** Format: uuid */
+                ingredientId?: string;
+                name: string;
+                batchCode?: string;
+                /** Format: date */
+                expiresOn: string;
+                received: number;
+                unit: string;
+            }[];
+        };
+        InventoryReport: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            rows: {
+                /** Format: uuid */
+                ingredientId: string;
+                name: string;
+                unit: string;
+                opening: number;
+                received: number;
+                /** @description Taken by orders, less returns from cancelled ones */
+                used: number;
+                wasted: number;
+                adjusted: number;
+                /** @description In less out */
+                transferred: number;
+                closing: number;
+            }[];
+            usedValue: components["schemas"]["Paise"];
+            wastedValue: components["schemas"]["Paise"];
+            receivedValue: components["schemas"]["Paise"];
+            stockValue: components["schemas"]["Paise"];
         };
     };
     responses: {
@@ -7593,6 +7967,8 @@ export interface operations {
     listMovements: {
         parameters: {
             query?: {
+                ingredientId?: string;
+                branchId?: components["parameters"]["BranchId"];
                 cursor?: components["parameters"]["Cursor"];
                 limit?: components["parameters"]["Limit"];
             };
@@ -7664,6 +8040,43 @@ export interface operations {
             403: components["responses"]["E403"];
             409: components["responses"]["E409"];
             422: components["responses"]["E422"];
+        };
+    };
+    listTransfers: {
+        parameters: {
+            query?: {
+                branchId?: components["parameters"]["BranchId"];
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["Transfer"][];
+                        /** @description Absent or null on the last page. */
+                        nextCursor?: string | null;
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
         };
     };
     createTransfer: {
@@ -7895,6 +8308,8 @@ export interface operations {
     listPurchaseOrders: {
         parameters: {
             query?: {
+                status?: "DRAFT" | "SENT" | "PART_RECEIVED" | "RECEIVED" | "CANCELLED";
+                branchId?: components["parameters"]["BranchId"];
                 cursor?: components["parameters"]["Cursor"];
                 limit?: components["parameters"]["Limit"];
             };
@@ -8010,7 +8425,9 @@ export interface operations {
     };
     listZones: {
         parameters: {
-            query?: never;
+            query?: {
+                branchId?: components["parameters"]["BranchId"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -10049,6 +10466,540 @@ export interface operations {
                 };
             };
             401: components["responses"]["E401"];
+        };
+    };
+    updateIngredient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Ingredient"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["Ingredient"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            409: components["responses"]["E409"];
+            422: components["responses"]["E422"];
+        };
+    };
+    setReorderLevel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                branchId: string;
+                ingredientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StockLevel"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["Stock"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            409: components["responses"]["E409"];
+            422: components["responses"]["E422"];
+        };
+    };
+    cancelTransfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reason"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["Transfer"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            409: components["responses"]["E409"];
+            422: components["responses"]["E422"];
+        };
+    };
+    updateSupplier: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Supplier"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["Supplier"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            409: components["responses"]["E409"];
+            422: components["responses"]["E422"];
+        };
+    };
+    getPurchaseOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["PurchaseOrder"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+        };
+    };
+    updatePurchaseOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PurchaseOrder"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["PurchaseOrder"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            409: components["responses"]["E409"];
+            422: components["responses"]["E422"];
+        };
+    };
+    sendPurchaseOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfflineSettle"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["PurchaseOrder"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            409: components["responses"]["E409"];
+            422: components["responses"]["E422"];
+        };
+    };
+    closePurchaseOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfflineSettle"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["PurchaseOrder"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            409: components["responses"]["E409"];
+            422: components["responses"]["E422"];
+        };
+    };
+    cancelPurchaseOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reason"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["PurchaseOrder"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            409: components["responses"]["E409"];
+            422: components["responses"]["E422"];
+        };
+    };
+    inventoryAlerts: {
+        parameters: {
+            query?: {
+                branchId?: components["parameters"]["BranchId"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["InventoryAlerts"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+        };
+    };
+    inventoryReport: {
+        parameters: {
+            query: {
+                branchId: string;
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["InventoryReport"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+        };
+    };
+    updateDeliveryZone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeliveryZone"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["DeliveryZone"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            409: components["responses"]["E409"];
+            422: components["responses"]["E422"];
+        };
+    };
+    updateDeliveryPartner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeliveryPartner"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["DeliveryPartner"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            409: components["responses"]["E409"];
+            422: components["responses"]["E422"];
+        };
+    };
+    listDeliveries: {
+        parameters: {
+            query?: {
+                branchId?: components["parameters"]["BranchId"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["Delivery"][];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
         };
     };
 }
