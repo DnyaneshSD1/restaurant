@@ -21,7 +21,10 @@ export default defineConfig({
   webServer: [
     { command: 'java -jar ../backend/target/platform-api.jar', url: 'http://localhost:8080/actuator/health', timeout: 120_000, reuseExistingServer: !process.env.CI,
       // Live updates go through Kafka, so a broker must be running: CI starts one, DEVELOPMENT.md says how locally.
-      env: { ...secrets, SPRING_PROFILES_ACTIVE: 'local', KAFKA_SERVERS: process.env.KAFKA_SERVERS ?? 'localhost:9092', PUBLIC_ORIGIN: origin, SMTP_PORT: '1025' } },
+      // Every journey creates its Super Admin through a password reset, all from this one address; with retries that
+      // passes the production limit of 20 an hour, so the test server allows more.
+      env: { ...secrets, SPRING_PROFILES_ACTIVE: 'local', KAFKA_SERVERS: process.env.KAFKA_SERVERS ?? 'localhost:9092', PUBLIC_ORIGIN: origin, SMTP_PORT: '1025',
+        PLATFORM_SECURITY_RESETS_PER_ADDRESS_HOUR: '500' } },
     { command: 'npm start', url: 'http://localhost:3000/robots.txt', env: { PUBLIC_ORIGIN: origin }, reuseExistingServer: !process.env.CI },
     { command: 'node e2e/gateway.mjs', url: `${origin}/robots.txt`, reuseExistingServer: !process.env.CI },
   ],

@@ -23,8 +23,12 @@ public class PasswordResets {
     private final Sessions sessions;
     private final Messages messages;
     private final RateLimiter limits;
+    private final int perAddress;
 
-    PasswordResets(StringRedisTemplate redis, Users users, Passwords passwords, Sessions sessions, Messages messages, RateLimiter limits) {
+    /** {@code perAddress}: resets asked from one IP address in an hour. 20 in production; the browser tests, which all come from one address, set more. */
+    PasswordResets(StringRedisTemplate redis, Users users, Passwords passwords, Sessions sessions, Messages messages, RateLimiter limits,
+                   @org.springframework.beans.factory.annotation.Value("${platform.security.resets-per-address-hour:20}") int perAddress) {
+        this.perAddress = perAddress;
         this.redis = redis;
         this.users = users;
         this.passwords = passwords;
@@ -35,7 +39,7 @@ public class PasswordResets {
 
     /** Says nothing about whether the address is known. Sending happens on another thread, so timing does not either. */
     void request(String email, String ip) {
-        limits.check("reset-ip", ip, 20, Duration.ofHours(1));
+        limits.check("reset-ip", ip, perAddress, Duration.ofHours(1));
         limits.check("reset", email, 5, Duration.ofHours(1));
         Thread.ofVirtual().name("password-reset").start(() -> users.findByEmail(email).filter(UserAccount::active).ifPresent(this::send));
     }

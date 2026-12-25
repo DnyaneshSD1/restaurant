@@ -126,6 +126,8 @@ test('an invited waiter takes an order and sees only a waiter’s tools', async 
   await waiter.getByRole('link', { name: 'New order' }).click();
   await waiter.getByLabel('For', { exact: true }).selectOption({ label: 'Table T1' });
   await waiter.getByRole('button', { name: 'Add Dal' }).click();
+  // The button turns on once the price is worked out.
+  await expect(waiter.getByRole('button', { name: 'Send to the kitchen' })).toBeEnabled();
   await wellMade(waiter);
   await waiter.getByRole('button', { name: 'Send to the kitchen' }).click();
   const ticket = waiter.getByRole('article', { name: /Table T1, Confirmed/ });
