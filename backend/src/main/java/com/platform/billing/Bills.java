@@ -259,7 +259,7 @@ class Bills {
 
     // ---- settling and cancelling
 
-    /** Marks the bill paid and issues its invoice. Asking again returns the settled bill. */
+    /** Marks the bill paid outside the app and issues its invoice. Asking again returns the settled bill. */
     Bill settle(Actor actor, UUID id, int version) {
         return transactions.in(actor.tenant(), () -> {
             Row b = lock(actor, id);
@@ -272,18 +272,80 @@ class Bills {
             if (b.version() != version) {
                 throw new ApiException(ErrorCode.CONFLICT, "This bill has changed. Check it and try again.");
             }
-            jdbc.sql("UPDATE bill SET status = 'SETTLED', settled_offline = true WHERE tenant_id = current_tenant() AND id = ?").param(id).update();
-            issueInvoice(actor, b);
-            List<Billed> lines = lines(id);
-            Map<UUID, Item> info = itemInfo(lines.stream().map(Billed::orderItemId).toList());
-            Set<UUID> touched = lines.stream().map(l -> info.get(l.orderItemId()).orderId()).collect(Collectors.toCollection(LinkedHashSet::new));
-            orders.paid(actor.tenantId(), paidInFull(actor, b.branchId(), touched));
-            if (b.tableSessionId() != null && visitPaid(b.tableSessionId())) {
-                sessions.endIfDone(b.tableSessionId());
+            if (held(id) > 0) {
+                throw new ApiException(ErrorCode.CONFLICT, "This bill already has payments. Take what is left as a payment too.");
             }
-            publish("BillSettled", actor.tenantId(), id, b.branchId(), b.tableSessionId(), null);
+            close(actor.tenantId(), b, true);
             return view(actor, id);
         });
+    }
+
+    /** Settles a bill once its payments cover it, for the payment module. Runs inside its tenant transaction. */
+    boolean settleIfPaid(UUID tenantId, UUID id) {
+        jdbc.sql("SELECT id FROM bill WHERE tenant_id = current_tenant() AND id = ? FOR UPDATE").param(id).query(UUID.class).single();
+        Row b = row(id).orElseThrow();
+        if (!"OPEN".equals(b.status()) || paid(id) < b.total() || pending(id) > 0) {
+            return false;
+        }
+        close(tenantId, b, false);
+        return true;
+    }
+
+    private void close(UUID tenantId, Row b, boolean offline) {
+        jdbc.sql("UPDATE bill SET status = 'SETTLED', settled_offline = ? WHERE tenant_id = current_tenant() AND id = ?").param(offline).param(b.id()).update();
+        issueInvoice(tenantId, b);
+        List<Billed> lines = lines(b.id());
+        Map<UUID, Item> info = itemInfo(lines.stream().map(Billed::orderItemId).toList());
+        Set<UUID> touched = lines.stream().map(l -> info.get(l.orderItemId()).orderId()).collect(Collectors.toCollection(LinkedHashSet::new));
+        orders.paid(tenantId, paidInFull(touched), offline ? "SETTLED_OFFLINE" : "PAID");
+        if (b.tableSessionId() != null && visitPaid(b.tableSessionId())) {
+            sessions.endIfDone(b.tableSessionId());
+        }
+        publish("BillSettled", tenantId, b.id(), b.branchId(), b.tableSessionId(), null);
+    }
+
+    /** Payments less their refunds. */
+    long paid(UUID bill) {
+        return jdbc.sql("SELECT coalesce(sum(amount_paise - refunded_paise), 0) FROM payment WHERE tenant_id = current_tenant() AND bill_id = ? AND status = 'CAPTURED'")
+                .param(bill).query(Long.class).single();
+    }
+
+    /** Payment links still waiting for the guest. */
+    long pending(UUID bill) {
+        return jdbc.sql("SELECT coalesce(sum(amount_paise), 0) FROM payment WHERE tenant_id = current_tenant() AND bill_id = ? AND status = 'PENDING'")
+                .param(bill).query(Long.class).single();
+    }
+
+    private long held(UUID bill) {
+        return paid(bill) + pending(bill);
+    }
+
+    /** A refund after the invoice was issued needs a credit note, numbered in the registration's series. */
+    record Note(UUID id, String number) {}
+
+    Optional<Note> creditNote(UUID tenantId, UUID billId, long amount, String reason) {
+        record Inv(UUID id, UUID taxRegistrationId) {}
+        Optional<Inv> inv = jdbc.sql("SELECT id, tax_registration_id FROM invoice WHERE tenant_id = current_tenant() AND bill_id = ?").param(billId).query(Inv.class).optional();
+        if (inv.isEmpty()) {
+            return Optional.empty();
+        }
+        String fy = financialYear(LocalDate.now(clock.withZone(INDIA)));
+        String number = nextNumber(inv.get().taxRegistrationId(), fy, "CREDIT_NOTE", "CN");
+        UUID id = jdbc.sql("INSERT INTO credit_note (tenant_id, invoice_id, number, amount_paise, reason, tax_registration_id, financial_year) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id")
+                .param(tenantId).param(inv.get().id()).param(number).param(amount).param(reason).param(inv.get().taxRegistrationId()).param(fy).query(UUID.class).single();
+        return Optional.of(new Note(id, number));
+    }
+
+    /** After a refund on a settled bill: its orders show whether all of it came back. */
+    void refunded(UUID billId) {
+        Row b = row(billId).orElseThrow();
+        if (!"SETTLED".equals(b.status())) {
+            return;
+        }
+        boolean all = paid(billId) == 0;
+        List<Billed> lines = lines(billId);
+        Map<UUID, Item> info = itemInfo(lines.stream().map(Billed::orderItemId).toList());
+        orders.refunded(lines.stream().map(l -> info.get(l.orderItemId()).orderId()).collect(Collectors.toSet()), all);
     }
 
     Bill cancel(Actor actor, UUID id, String reason, int version) {
@@ -294,6 +356,12 @@ class Bills {
             }
             if (b.version() != version) {
                 throw new ApiException(ErrorCode.CONFLICT, "This bill has changed. Check it and try again.");
+            }
+            if ("OPEN".equals(b.status()) && held(id) > 0) {
+                throw new ApiException(ErrorCode.CONFLICT, "Refund the payments on this bill, and cancel any waiting payment link, before cancelling it.");
+            }
+            if ("SETTLED".equals(b.status()) && jdbc.sql("SELECT count(*) FROM payment WHERE tenant_id = current_tenant() AND bill_id = ? AND status = 'CAPTURED'").param(id).query(Long.class).single() > 0) {
+                throw new ApiException(ErrorCode.CONFLICT, "This bill was paid through the till. Refund its payments to reverse it; each refund gets a credit note.");
             }
             if ("SETTLED".equals(b.status())) {
                 record Inv(UUID id, UUID taxRegistrationId) {}
@@ -331,7 +399,7 @@ class Bills {
         jdbc.sql("UPDATE bill SET status = 'CANCELLED', cancel_reason = ? WHERE tenant_id = current_tenant() AND id = ? AND status = 'OPEN'").param(reason).param(bill).update();
     }
 
-    private void issueInvoice(Actor actor, Row b) {
+    private void issueInvoice(UUID tenantId, Row b) {
         LocalDate today = LocalDate.now(clock.withZone(INDIA));
         String fy = financialYear(today);
         Branches.Seller seller = branches.seller(jdbc, b.branchId(), b.taxRegistrationId());
@@ -361,7 +429,7 @@ class Bills {
             snap.put("discountReason", b.discountReason());
         }
         jdbc.sql("INSERT INTO invoice (tenant_id, bill_id, tax_registration_id, financial_year, number, snapshot) VALUES (?, ?, ?, ?, ?, ?::jsonb)")
-                .param(actor.tenantId()).param(b.id()).param(b.taxRegistrationId()).param(fy).param(number).param(json.writeValueAsString(snap)).update();
+                .param(tenantId).param(b.id()).param(b.taxRegistrationId()).param(fy).param(number).param(json.writeValueAsString(snap)).update();
     }
 
     /** Numbers run without gaps within a registration's financial year; the row lock makes concurrent bills wait. */
@@ -380,8 +448,8 @@ class Bills {
         return String.format("%02d%02d", start % 100, (start + 1) % 100);
     }
 
-    private Set<UUID> paidInFull(Actor actor, UUID branchId, Set<UUID> touched) {
-        List<Item> items = orders.items(actor, branchId, touched);
+    private Set<UUID> paidInFull(Set<UUID> touched) {
+        List<Item> items = touched.stream().flatMap(o -> orders.itemsOfOrder(o).stream()).toList();
         Map<UUID, BigDecimal> settled = settledQuantities(items.stream().map(Item::orderItemId).collect(Collectors.toSet()));
         Map<UUID, List<Item>> byOrder = items.stream().collect(Collectors.groupingBy(Item::orderId));
         return byOrder.entrySet().stream().filter(e -> e.getValue().stream().allMatch(i -> "CANCELLED".equals(i.prep())
@@ -424,12 +492,16 @@ class Bills {
             return new Line(l.orderItemId(), i.name(), l.quantity().stripTrailingZeros(), l.amount(), i.gst() ? i.taxBps() : 0);
         }).toList();
         List<UUID> orderIds = billed.stream().map(l -> info.get(l.orderItemId()).orderId()).distinct().toList();
+        record Money(long paid, long pending) {}
+        Money money = jdbc.sql("""
+                SELECT coalesce(sum(amount_paise - refunded_paise) FILTER (WHERE status = 'CAPTURED'), 0) AS paid, coalesce(sum(amount_paise) FILTER (WHERE status = 'PENDING'), 0) AS pending
+                  FROM payment WHERE tenant_id = current_tenant() AND bill_id = ?""").param(id).query(Money.class).single();
         record Paper(String number, String kind, String note) {}
         Paper p = jdbc.sql("""
                 SELECT i.number, i.snapshot->>'kind' AS kind, (SELECT c.number FROM credit_note c WHERE c.tenant_id = i.tenant_id AND c.invoice_id = i.id ORDER BY c.issued_at DESC LIMIT 1) AS note
                   FROM invoice i WHERE i.tenant_id = current_tenant() AND i.bill_id = ?""").param(id).query(Paper.class).optional().orElse(new Paper(null, null, null));
         return new Bill(b.id(), b.branchId(), b.label(), orderIds, lines, b.subtotal(), b.discount(), b.discountReason(), b.cgst(), b.sgst(), b.igst(), b.charges(), b.roundOff(), b.total(),
-                "OPEN".equals(b.status()) ? b.total() : 0, b.status(), p.number(), p.kind(), p.note(), b.cancelReason(), "/api/v1/bills/" + id + "/receipt.pdf", b.version(),
+                "OPEN".equals(b.status()) ? Math.max(0, b.total() - money.paid() - money.pending()) : 0, money.paid(), money.pending(), b.status(), p.number(), p.kind(), p.note(), b.cancelReason(), "/api/v1/bills/" + id + "/receipt.pdf", b.version(),
                 b.createdAt().toInstant(), b.settledAt() == null ? null : b.settledAt().toInstant());
     }
 
@@ -461,6 +533,9 @@ class Bills {
         }
         if (b.version() != version) {
             throw new ApiException(ErrorCode.CONFLICT, "This bill has changed. Check it and try again.");
+        }
+        if (held(id) > 0) {
+            throw new ApiException(ErrorCode.CONFLICT, "This bill already has payments, so it can no longer change. Refund them first.");
         }
         return b;
     }

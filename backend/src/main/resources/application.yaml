@@ -77,6 +77,23 @@ platform:
     region: ${STORAGE_REGION:ap-south-1}
     endpoint: ${STORAGE_ENDPOINT:}          # empty for AWS itself
     media-origin: ${MEDIA_ORIGIN:http://localhost:9090/platform-media}
+  razorpay:
+    api-base: ${RAZORPAY_API_BASE:https://api.razorpay.com}
+    auth-base: ${RAZORPAY_AUTH_BASE:https://auth.razorpay.com}
+    # The platform's own account, for subscription payments. Empty: invoices are paid by bank transfer.
+    key-id: ${RAZORPAY_KEY_ID:}
+    key-secret: ${RAZORPAY_KEY_SECRET:}
+    webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:}
+    # The platform's Razorpay partner application, for restaurants to connect their own accounts. Empty: not offered yet.
+    oauth-client-id: ${RAZORPAY_OAUTH_CLIENT_ID:}
+    oauth-client-secret: ${RAZORPAY_OAUTH_CLIENT_SECRET:}
+    oauth-mode: ${RAZORPAY_OAUTH_MODE:test}
+  seller:                  # the platform's details on subscription invoices
+    legal-name: ${PLATFORM_LEGAL_NAME:}
+    gstin: ${PLATFORM_GSTIN:}
+    state-code: ${PLATFORM_STATE_CODE:}
+    address: ${PLATFORM_ADDRESS:}
+    sac: ${PLATFORM_SAC:997331}
   security:
     jwt-secret: ${JWT_SECRET}
     data-key: ${DATA_KEY}

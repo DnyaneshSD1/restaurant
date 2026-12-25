@@ -6,7 +6,7 @@ info:
   license:
     name: Proprietary
     identifier: LicenseRef-Proprietary
-  description: "The agreed contract for all ten phases. `x-phase` says when an operation is built; Phase 5 is the\
+  description: "The agreed contract for all ten phases. `x-phase` says when an operation is built; Phase 6 is the\
     \ current phase.\n\nThe active restaurant always comes from the access token, never from a path, header or body.\
     \ `x-access` is a permission code from the `permission` table, or who may call it: public, signed (verified\
     \ signature), user (anyone signed in), customer, member, platform. `x-feature` is a code from the `feature`\
@@ -2394,7 +2394,7 @@ paths:
       operationId: paySubscription
       tags:
       - Subscription
-      summary: Pay the open invoice
+      summary: Start paying an open invoice
       x-phase: 6
       x-access: subscription.manage
       security:
@@ -2422,6 +2422,64 @@ paths:
                     type: string
                   data:
                     $ref: '#/components/schemas/CheckoutSession'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '409':
+          $ref: '#/components/responses/E409'
+        '422':
+          $ref: '#/components/responses/E422'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckoutStart'
+  /subscription/checkout/verify:
+    post:
+      operationId: verifySubscriptionPayment
+      tags:
+      - Subscription
+      summary: Confirm a payment from Razorpay Checkout at once
+      x-phase: 6
+      x-access: subscription.manage
+      security:
+      - bearer: []
+      - cookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckoutResult'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/Subscription'
                   timestamp:
                     type: string
                     format: date-time
@@ -2489,6 +2547,38 @@ paths:
           $ref: '#/components/responses/E401'
         '403':
           $ref: '#/components/responses/E403'
+  /subscription/invoices/{id}/invoice.pdf:
+    get:
+      operationId: platformInvoicePdf
+      tags:
+      - Subscription
+      summary: Download an invoice
+      x-phase: 6
+      x-access: subscription.manage
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
   /menu/categories:
     get:
       operationId: listCategories
@@ -4792,6 +4882,21 @@ paths:
       - bearer: []
       - cookie: []
       parameters:
+      - name: billId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - PENDING
+          - CAPTURED
+          - FAILED
       - $ref: '#/components/parameters/Cursor'
       - $ref: '#/components/parameters/Limit'
       - $ref: '#/components/parameters/BranchId'
@@ -4835,6 +4940,64 @@ paths:
           $ref: '#/components/responses/E402'
         '403':
           $ref: '#/components/responses/E403'
+  /payments/{id}/cancel:
+    post:
+      operationId: cancelPayment
+      tags:
+      - Payments
+      summary: Cancel a payment link that is still waiting
+      x-phase: 6
+      x-access: payment.collect
+      x-feature: payments.online
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/Payment'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+        '422':
+          $ref: '#/components/responses/E422'
   /payments/{id}/refunds:
     post:
       operationId: refundPayment
@@ -4955,6 +5118,115 @@ paths:
           $ref: '#/components/responses/E402'
         '403':
           $ref: '#/components/responses/E403'
+  /settlements/{id}:
+    get:
+      operationId: getSettlement
+      tags:
+      - Payments
+      summary: One settlement, line by line
+      x-phase: 6
+      x-access: payment.view
+      x-feature: payments.tracking
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/Settlement'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+        '422':
+          $ref: '#/components/responses/E422'
+  /settlements/refresh:
+    post:
+      operationId: refreshSettlements
+      tags:
+      - Payments
+      summary: Fetch the last seven days of settlements now
+      x-phase: 6
+      x-access: payment.view
+      x-feature: payments.tracking
+      security:
+      - bearer: []
+      - cookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/SettlementCheck'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+        '422':
+          $ref: '#/components/responses/E422'
   /gateway-account:
     get:
       operationId: getGateway
@@ -5054,7 +5326,112 @@ paths:
           $ref: '#/components/responses/E409'
         '422':
           $ref: '#/components/responses/E422'
+    delete:
+      operationId: disconnectGateway
+      tags:
+      - Payments
+      summary: Disconnect the Razorpay account
+      x-phase: 6
+      x-access: gateway.manage
+      x-feature: payments.online
+      security:
+      - bearer: []
+      - cookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/GatewayAccount'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+        '422':
+          $ref: '#/components/responses/E422'
   /shifts:
+    get:
+      operationId: listShifts
+      tags:
+      - Payments
+      summary: Registers, open first
+      x-phase: 6
+      x-access: register.manage
+      x-feature: register.shifts
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - $ref: '#/components/parameters/BranchId'
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Shift'
+                  nextCursor:
+                    type:
+                    - string
+                    - 'null'
+                    description: Absent or null on the last page.
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
     post:
       operationId: openShift
       tags:
@@ -5471,8 +5848,7 @@ paths:
         schema:
           type: string
           format: uuid
-      - &id001
-        $ref: '#/components/parameters/BranchId'
+      - $ref: '#/components/parameters/BranchId'
       - $ref: '#/components/parameters/Cursor'
       - $ref: '#/components/parameters/Limit'
       responses:
@@ -5650,7 +6026,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: &id002
+                required:
                 - success
                 - message
                 - timestamp
@@ -5994,7 +6370,7 @@ paths:
           - PART_RECEIVED
           - RECEIVED
           - CANCELLED
-      - *id001
+      - $ref: '#/components/parameters/BranchId'
       - $ref: '#/components/parameters/Cursor'
       - $ref: '#/components/parameters/Limit'
       responses:
@@ -6204,7 +6580,7 @@ paths:
         '403':
           $ref: '#/components/responses/E403'
       parameters:
-      - *id001
+      - $ref: '#/components/parameters/BranchId'
     post:
       operationId: createZone
       tags:
@@ -7969,6 +8345,21 @@ paths:
       - bearer: []
       - cookie: []
       parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - OPEN
+          - PAID
+          - VOID
+      - name: restaurantId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
       - $ref: '#/components/parameters/Cursor'
       - $ref: '#/components/parameters/Limit'
       responses:
@@ -8009,6 +8400,271 @@ paths:
           $ref: '#/components/responses/E401'
         '403':
           $ref: '#/components/responses/E403'
+  /admin/invoices/{id}/payments:
+    post:
+      operationId: adminRecordInvoicePayment
+      tags:
+      - Super Admin
+      summary: Record a payment made outside Razorpay
+      x-phase: 6
+      x-access: platform
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvoicePaid'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/PlatformInvoice'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+        '422':
+          $ref: '#/components/responses/E422'
+  /admin/invoices/{id}/void:
+    post:
+      operationId: adminVoidInvoice
+      tags:
+      - Super Admin
+      summary: Void an open invoice
+      x-phase: 6
+      x-access: platform
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VoidInput'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/PlatformInvoice'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+        '422':
+          $ref: '#/components/responses/E422'
+  /admin/invoices/{id}/invoice.pdf:
+    get:
+      operationId: adminInvoicePdf
+      tags:
+      - Super Admin
+      summary: Download an invoice
+      x-phase: 6
+      x-access: platform
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+  /admin/restaurants/{id}/subscription:
+    get:
+      operationId: adminSubscription
+      tags:
+      - Super Admin
+      summary: A restaurant's subscription
+      x-phase: 6
+      x-access: platform
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/Subscription'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+    put:
+      operationId: adminOverrideSubscription
+      tags:
+      - Super Admin
+      summary: Change a subscription by hand
+      x-phase: 6
+      x-access: platform
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubscriptionOverride'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/Subscription'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+        '422':
+          $ref: '#/components/responses/E422'
   /admin/plans/{code}:
     put:
       operationId: adminUpdatePlan
@@ -8031,7 +8687,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/Plan'
+              $ref: '#/components/schemas/PlanUpdate'
       responses:
         '200':
           description: Success
@@ -8388,6 +9044,49 @@ paths:
         '422':
           $ref: '#/components/responses/E422'
   /admin/promotions:
+    get:
+      operationId: adminPromotions
+      tags:
+      - Super Admin
+      summary: Offers
+      x-phase: 6
+      x-access: platform
+      security:
+      - bearer: []
+      - cookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Promotion'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
     post:
       operationId: adminCreatePromotion
       tags:
@@ -9247,7 +9946,7 @@ paths:
       - name: id
         in: path
         required: true
-        schema: &id003
+        schema:
           type: string
           format: uuid
       requestBody:
@@ -9263,7 +9962,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: *id002
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
                 properties:
                   success:
                     type: boolean
@@ -9306,11 +10010,15 @@ paths:
       - name: branchId
         in: path
         required: true
-        schema: *id003
+        schema:
+          type: string
+          format: uuid
       - name: ingredientId
         in: path
         required: true
-        schema: *id003
+        schema:
+          type: string
+          format: uuid
       requestBody:
         required: true
         content:
@@ -9324,7 +10032,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: *id002
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
                 properties:
                   success:
                     type: boolean
@@ -9367,7 +10080,9 @@ paths:
       - name: id
         in: path
         required: true
-        schema: *id003
+        schema:
+          type: string
+          format: uuid
       requestBody:
         required: true
         content:
@@ -9381,7 +10096,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: *id002
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
                 properties:
                   success:
                     type: boolean
@@ -9424,7 +10144,9 @@ paths:
       - name: id
         in: path
         required: true
-        schema: *id003
+        schema:
+          type: string
+          format: uuid
       requestBody:
         required: true
         content:
@@ -9438,7 +10160,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: *id002
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
                 properties:
                   success:
                     type: boolean
@@ -9481,7 +10208,9 @@ paths:
       - name: id
         in: path
         required: true
-        schema: *id003
+        schema:
+          type: string
+          format: uuid
       responses:
         '200':
           description: Success
@@ -9489,7 +10218,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: *id002
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
                 properties:
                   success:
                     type: boolean
@@ -9525,7 +10259,9 @@ paths:
       - name: id
         in: path
         required: true
-        schema: *id003
+        schema:
+          type: string
+          format: uuid
       requestBody:
         required: true
         content:
@@ -9539,7 +10275,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: *id002
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
                 properties:
                   success:
                     type: boolean
@@ -9582,7 +10323,9 @@ paths:
       - name: id
         in: path
         required: true
-        schema: *id003
+        schema:
+          type: string
+          format: uuid
       requestBody:
         required: true
         content:
@@ -9596,7 +10339,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: *id002
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
                 properties:
                   success:
                     type: boolean
@@ -9639,7 +10387,9 @@ paths:
       - name: id
         in: path
         required: true
-        schema: *id003
+        schema:
+          type: string
+          format: uuid
       requestBody:
         required: true
         content:
@@ -9653,7 +10403,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: *id002
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
                 properties:
                   success:
                     type: boolean
@@ -9696,7 +10451,9 @@ paths:
       - name: id
         in: path
         required: true
-        schema: *id003
+        schema:
+          type: string
+          format: uuid
       requestBody:
         required: true
         content:
@@ -9710,7 +10467,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: *id002
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
                 properties:
                   success:
                     type: boolean
@@ -9758,7 +10520,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: *id002
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
                 properties:
                   success:
                     type: boolean
@@ -9793,7 +10560,9 @@ paths:
       - name: branchId
         in: query
         required: true
-        schema: *id003
+        schema:
+          type: string
+          format: uuid
       - name: from
         in: query
         required: true
@@ -9813,7 +10582,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: *id002
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
                 properties:
                   success:
                     type: boolean
@@ -9852,7 +10626,9 @@ paths:
       - name: id
         in: path
         required: true
-        schema: *id003
+        schema:
+          type: string
+          format: uuid
       requestBody:
         required: true
         content:
@@ -9866,7 +10642,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: *id002
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
                 properties:
                   success:
                     type: boolean
@@ -9909,7 +10690,9 @@ paths:
       - name: id
         in: path
         required: true
-        schema: *id003
+        schema:
+          type: string
+          format: uuid
       requestBody:
         required: true
         content:
@@ -9923,7 +10706,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: *id002
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
                 properties:
                   success:
                     type: boolean
@@ -9971,7 +10759,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: *id002
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
                 properties:
                   success:
                     type: boolean
@@ -10297,6 +11090,7 @@ components:
           $ref: '#/components/schemas/Paise'
         due:
           $ref: '#/components/schemas/Paise'
+          description: 'Still to pay: the total less payments taken and links waiting'
         status:
           type: string
           enum:
@@ -10339,6 +11133,14 @@ components:
             a receipt otherwise
         creditNoteNumber:
           type: string
+        paid:
+          $ref: '#/components/schemas/Paise'
+          description: Payments taken so far
+          readOnly: true
+        pending:
+          $ref: '#/components/schemas/Paise'
+          description: Payment links waiting for the guest
+          readOnly: true
     BillInput:
       type: object
       description: Several orders on one bill is a merge.
@@ -10524,6 +11326,20 @@ components:
           type: string
         amount:
           $ref: '#/components/schemas/Paise'
+        invoiceId:
+          type: string
+          format: uuid
+        description:
+          type: string
+        name:
+          type: string
+        prefill:
+          type: object
+          properties:
+            email:
+              type: string
+            contact:
+              type: string
     CodeRequest:
       type: object
       required:
@@ -10686,7 +11502,9 @@ components:
           format: date-time
         number:
           type: string
-        branchId: *id003
+        branchId:
+          type: string
+          format: uuid
         branchName:
           type: string
         status:
@@ -10718,7 +11536,9 @@ components:
         cashToCollect:
           $ref: '#/components/schemas/Paise'
           description: Zero once the bill is paid
-        partnerId: *id003
+        partnerId:
+          type: string
+          format: uuid
         assignedAt:
           type: string
           format: date-time
@@ -11015,31 +11835,53 @@ components:
       type: object
       required:
       - provider
-      - accountRef
       - status
-      - webhookUrl
+      - available
       properties:
         provider:
           type: string
           enum:
           - RAZORPAY
-        accountRef:
-          type: string
         status:
           type: string
           enum:
+          - NOT_CONNECTED
           - PENDING
           - ACTIVE
           - DISABLED
+        available:
+          type: boolean
+          description: False until the platform is registered as a Razorpay partner; connecting is then not possible
+            yet.
+        accountRef:
+          type: string
+          description: Razorpay's account ID
+        mode:
+          type: string
+          enum:
+          - test
+          - live
         webhookUrl:
+          type: string
+        connectUrl:
+          type: string
+          description: Razorpay's sign-in page, while not connected
+        connectedAt:
+          type: string
+          format: date-time
+        problem:
           type: string
     GatewayConnect:
       type: object
       required:
       - authorizationCode
+      - state
       properties:
         authorizationCode:
           type: string
+        state:
+          type: string
+          description: Returned by Razorpay as it was sent; proves the sign-in started here
     Gstin:
       type: string
       pattern: ^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$
@@ -11578,7 +12420,9 @@ components:
         at:
           type: string
           format: date-time
-        branchId: *id003
+        branchId:
+          type: string
+          format: uuid
         name:
           type: string
         sourceType:
@@ -12008,11 +12852,14 @@ components:
       required:
       - id
       - billId
+      - branchId
+      - billLabel
       - method
       - amount
       - refunded
       - status
       - createdAt
+      - refunds
       properties:
         id:
           type: string
@@ -12020,6 +12867,11 @@ components:
         billId:
           type: string
           format: uuid
+        branchId:
+          type: string
+          format: uuid
+        billLabel:
+          type: string
         method:
           type: string
         amount:
@@ -12032,11 +12884,28 @@ components:
           - PENDING
           - CAPTURED
           - FAILED
+        online:
+          type: boolean
+          description: Taken through Razorpay, so it appears in settlements
+        linkUrl:
+          type: string
+          description: The payment link to share, while it waits
+        failureReason:
+          type: string
+        takenBy:
+          type: string
         checkout:
           $ref: '#/components/schemas/CheckoutSession'
         createdAt:
           type: string
           format: date-time
+        capturedAt:
+          type: string
+          format: date-time
+        refunds:
+          type: array
+          items:
+            $ref: '#/components/schemas/Refund'
     PaymentInput:
       type: object
       required:
@@ -12053,8 +12922,15 @@ components:
           - NET_BANKING
           - WALLET
           - PAYMENT_LINK
+          description: 'PAYMENT_LINK goes through the restaurant''s Razorpay account and waits for the guest. The
+            others are taken at the counter: cash into the register, a card machine, or the restaurant''s own UPI
+            code.'
         amount:
           $ref: '#/components/schemas/Paise'
+          minimum: 1
+        guestPhone:
+          $ref: '#/components/schemas/Phone'
+          description: 'For a payment link: Razorpay texts it to this number'
     Phone:
       type: string
       pattern: ^\+[1-9][0-9]{7,14}$
@@ -12091,23 +12967,63 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Entitlement'
+        nextPrices:
+          type: array
+          description: Prices that start later
+          items:
+            $ref: '#/components/schemas/PlanPrice'
     PlatformInvoice:
       type: object
       required:
       - id
       - number
+      - kind
+      - description
       - branchCount
+      - subtotal
+      - credit
+      - discount
+      - tax
       - total
       - status
       - issuedAt
+      - pdfUrl
       properties:
         id:
           type: string
           format: uuid
         number:
           type: string
+        kind:
+          type: string
+          enum:
+          - RENEWAL
+          - UPGRADE
+          - BRANCH
+        description:
+          type: string
+        plan:
+          type: string
+          enum:
+          - BASIC
+          - PRO
+          - ELITE
+          - ELITE_PLUS
+        cycle:
+          type: string
+          enum:
+          - MONTHLY
+          - ANNUAL
         branchCount:
           type: integer
+        subtotal:
+          $ref: '#/components/schemas/Paise'
+        credit:
+          $ref: '#/components/schemas/Paise'
+        discount:
+          $ref: '#/components/schemas/Paise'
+        tax:
+          $ref: '#/components/schemas/Paise'
         total:
           $ref: '#/components/schemas/Paise'
         status:
@@ -12119,7 +13035,30 @@ components:
         issuedAt:
           type: string
           format: date-time
+        dueAt:
+          type: string
+          format: date-time
+        paidAt:
+          type: string
+          format: date-time
+        coversFrom:
+          type: string
+          format: date-time
+        coversTo:
+          type: string
+          format: date-time
         pdfUrl:
+          type: string
+        restaurantId:
+          type: string
+          format: uuid
+        restaurantName:
+          type: string
+          description: Super Admin lists only
+        paidNote:
+          type: string
+          description: How Super Admin recorded an offline payment
+        voidReason:
           type: string
     PlatformOverview:
       type: object
@@ -12195,8 +13134,10 @@ components:
         id:
           type: string
           format: uuid
+          readOnly: true
         code:
           type: string
+          pattern: ^[A-Z0-9]{3,20}$
         plan:
           type: string
           enum:
@@ -12204,14 +13145,21 @@ components:
           - PRO
           - ELITE
           - ELITE_PLUS
+          description: Only for this plan; absent for every plan
         percentOff:
           type: integer
+          minimum: 1
+          maximum: 100
         startsAt:
           type: string
           format: date-time
         endsAt:
           type: string
           format: date-time
+        redeemed:
+          type: integer
+          readOnly: true
+      description: Takes a percentage off one invoice, once per restaurant
     PublicCategory:
       type: object
       required:
@@ -12562,6 +13510,8 @@ components:
       - paymentId
       - amount
       - status
+      - reason
+      - createdAt
       properties:
         id:
           type: string
@@ -12577,6 +13527,18 @@ components:
           - REQUESTED
           - SETTLED
           - FAILED
+        reason:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        settledAt:
+          type: string
+          format: date-time
+        creditNoteNumber:
+          type: string
+        failureReason:
+          type: string
     RefundInput:
       type: object
       required:
@@ -12585,8 +13547,11 @@ components:
       properties:
         amount:
           $ref: '#/components/schemas/Paise'
+          minimum: 1
         reason:
           type: string
+          minLength: 3
+          maxLength: 300
     Registration:
       type: object
       required:
@@ -12818,10 +13783,18 @@ components:
       - fee
       - net
       - match
+      - items
+      - problems
       properties:
         id:
           type: string
           format: uuid
+        reference:
+          type: string
+          description: Razorpay's settlement ID
+        utr:
+          type: string
+          description: The bank transfer reference
         settledOn:
           type: string
           format: date
@@ -12837,12 +13810,26 @@ components:
           - PENDING
           - MATCHED
           - MISMATCH
+        items:
+          type: integer
+        problems:
+          type: integer
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/SettlementLine'
+          description: On the single settlement only
     Shift:
       type: object
       required:
       - id
       - branchId
+      - branchName
       - openingCash
+      - cashTaken
+      - cashRefunded
+      - expectedCash
+      - openedBy
       - openedAt
       properties:
         id:
@@ -12851,12 +13838,28 @@ components:
         branchId:
           type: string
           format: uuid
+        branchName:
+          type: string
         openingCash:
+          $ref: '#/components/schemas/Paise'
+        cashTaken:
+          $ref: '#/components/schemas/Paise'
+        cashRefunded:
           $ref: '#/components/schemas/Paise'
         expectedCash:
           $ref: '#/components/schemas/Paise'
+          description: The float plus cash taken, less cash refunded
         countedCash:
           $ref: '#/components/schemas/Paise'
+        difference:
+          $ref: '#/components/schemas/Paise'
+          description: Counted less expected
+        note:
+          type: string
+        openedBy:
+          type: string
+        closedBy:
+          type: string
         openedAt:
           type: string
           format: date-time
@@ -12870,8 +13873,11 @@ components:
       properties:
         countedCash:
           $ref: '#/components/schemas/Paise'
+          minimum: 0
         note:
           type: string
+          maxLength: 300
+          description: Needed when the count differs from what was expected
     ShiftOpen:
       type: object
       required:
@@ -12883,6 +13889,7 @@ components:
           format: uuid
         openingCash:
           $ref: '#/components/schemas/Paise'
+          minimum: 0
     SignInResult:
       type: object
       description: Tokens appear in the body for mobile apps only. Browsers receive HttpOnly cookies.
@@ -12989,12 +13996,16 @@ components:
       required:
       - id
       - plan
+      - planName
       - cycle
       - status
       - branchCount
       - renewalTotal
+      - periodStart
       - periodEnd
       - autoRenew
+      - canPayOnline
+      - openInvoices
       properties:
         id:
           type: string
@@ -13006,6 +14017,8 @@ components:
           - PRO
           - ELITE
           - ELITE_PLUS
+        planName:
+          type: string
         nextPlan:
           type: string
           enum:
@@ -13013,7 +14026,13 @@ components:
           - PRO
           - ELITE
           - ELITE_PLUS
+          description: Chosen for the next term, such as a downgrade
         cycle:
+          type: string
+          enum:
+          - MONTHLY
+          - ANNUAL
+        nextCycle:
           type: string
           enum:
           - MONTHLY
@@ -13028,16 +14047,30 @@ components:
           - CANCELLED
         branchCount:
           type: integer
+          description: Open branches, each charged the plan price
         renewalTotal:
           $ref: '#/components/schemas/Paise'
+          description: What the next term costs with tax, at the next plan and cycle
+        periodStart:
+          type: string
+          format: date-time
         periodEnd:
           type: string
           format: date-time
+          description: When the current term, or the trial, ends
         graceUntil:
           type: string
           format: date-time
         autoRenew:
           type: boolean
+          description: 'Always false for now: renewals are paid from their invoice.'
+        canPayOnline:
+          type: boolean
+          description: False until the platform has a Razorpay account set up; invoices are then paid by bank transfer.
+        openInvoices:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlatformInvoice'
     SubscriptionChange:
       type: object
       properties:
@@ -13055,26 +14088,63 @@ components:
           - ANNUAL
         autoRenew:
           type: boolean
+          description: Only false is accepted for now.
+        promotionCode:
+          type: string
+          pattern: ^[A-Za-z0-9]{3,20}$
     SubscriptionQuote:
       type: object
       required:
-      - chargeNow
+      - when
+      - plan
+      - cycle
+      - subtotal
       - credit
+      - discount
       - tax
+      - chargeNow
       - nextRenewal
       - effectiveAt
+      - explanation
       properties:
-        chargeNow:
+        when:
+          type: string
+          enum:
+          - NOW
+          - AT_RENEWAL
+          description: Upgrades start once paid; downgrades and a change to monthly wait for the renewal
+        plan:
+          type: string
+          enum:
+          - BASIC
+          - PRO
+          - ELITE
+          - ELITE_PLUS
+        cycle:
+          type: string
+          enum:
+          - MONTHLY
+          - ANNUAL
+        subtotal:
           $ref: '#/components/schemas/Paise'
         credit:
           $ref: '#/components/schemas/Paise'
+          description: The unused part of the current term, by the day
+        discount:
+          $ref: '#/components/schemas/Paise'
         tax:
+          $ref: '#/components/schemas/Paise'
+          description: 18% GST
+        chargeNow:
           $ref: '#/components/schemas/Paise'
         nextRenewal:
           $ref: '#/components/schemas/Paise'
+          description: The following term, with tax
         effectiveAt:
           type: string
           format: date-time
+        explanation:
+          type: string
     Supplier:
       type: object
       required:
@@ -13281,9 +14351,15 @@ components:
       - lines
       - createdAt
       properties:
-        id: *id003
-        fromBranchId: *id003
-        toBranchId: *id003
+        id:
+          type: string
+          format: uuid
+        fromBranchId:
+          type: string
+          format: uuid
+        toBranchId:
+          type: string
+          format: uuid
         fromBranch:
           type: string
         toBranch:
@@ -13574,10 +14650,14 @@ components:
             - quantity
             - reorderLevel
             properties:
-              branchId: *id003
+              branchId:
+                type: string
+                format: uuid
               branchName:
                 type: string
-              ingredientId: *id003
+              ingredientId:
+                type: string
+                format: uuid
               name:
                 type: string
               unit:
@@ -13598,11 +14678,17 @@ components:
             - received
             - unit
             properties:
-              batchId: *id003
-              branchId: *id003
+              batchId:
+                type: string
+                format: uuid
+              branchId:
+                type: string
+                format: uuid
               branchName:
                 type: string
-              ingredientId: *id003
+              ingredientId:
+                type: string
+                format: uuid
               name:
                 type: string
               batchCode:
@@ -13647,7 +14733,9 @@ components:
             - transferred
             - closing
             properties:
-              ingredientId: *id003
+              ingredientId:
+                type: string
+                format: uuid
               name:
                 type: string
               unit:
@@ -13676,3 +14764,156 @@ components:
           $ref: '#/components/schemas/Paise'
         stockValue:
           $ref: '#/components/schemas/Paise'
+    CheckoutStart:
+      type: object
+      required:
+      - invoiceId
+      properties:
+        invoiceId:
+          type: string
+          format: uuid
+    CheckoutResult:
+      type: object
+      required:
+      - providerOrderId
+      - providerPaymentId
+      - signature
+      properties:
+        providerOrderId:
+          type: string
+        providerPaymentId:
+          type: string
+        signature:
+          type: string
+          description: Razorpay Checkout's signature of the order and payment
+    PlanPrice:
+      type: object
+      required:
+      - cycle
+      - perBranch
+      - validFrom
+      properties:
+        cycle:
+          type: string
+          enum:
+          - MONTHLY
+          - ANNUAL
+        perBranch:
+          $ref: '#/components/schemas/Paise'
+        validFrom:
+          type: string
+          format: date
+    PlanUpdate:
+      type: object
+      required:
+      - features
+      properties:
+        features:
+          type: array
+          items:
+            type: string
+          description: Every feature code the plan includes from now
+        monthlyPerBranch:
+          $ref: '#/components/schemas/Paise'
+        annualPerBranch:
+          $ref: '#/components/schemas/Paise'
+        validFrom:
+          type: string
+          format: date
+          description: 'When new prices start: today or later. Old invoices keep the old price.'
+        reason:
+          type: string
+          minLength: 3
+          maxLength: 300
+    SubscriptionOverride:
+      type: object
+      required:
+      - reason
+      properties:
+        plan:
+          type: string
+          enum:
+          - BASIC
+          - PRO
+          - ELITE
+          - ELITE_PLUS
+        cycle:
+          type: string
+          enum:
+          - MONTHLY
+          - ANNUAL
+        periodEnd:
+          type: string
+          format: date-time
+          description: Extends a trial or a term
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - EXPIRED
+          description: ACTIVE lifts a grace period or expiry
+        reason:
+          type: string
+          minLength: 3
+          maxLength: 300
+    InvoicePaid:
+      type: object
+      required:
+      - note
+      properties:
+        note:
+          type: string
+          minLength: 3
+          maxLength: 200
+          description: Such as the bank transfer reference
+    VoidInput:
+      type: object
+      required:
+      - reason
+      properties:
+        reason:
+          type: string
+          minLength: 3
+          maxLength: 300
+    SettlementLine:
+      type: object
+      required:
+      - entityId
+      - kind
+      - amount
+      - fee
+      - tax
+      properties:
+        entityId:
+          type: string
+          description: Razorpay's payment or refund ID
+        kind:
+          type: string
+          enum:
+          - payment
+          - refund
+          - adjustment
+          - transfer
+        amount:
+          $ref: '#/components/schemas/Paise'
+        fee:
+          $ref: '#/components/schemas/Paise'
+        tax:
+          $ref: '#/components/schemas/Paise'
+        paymentId:
+          type: string
+          format: uuid
+        billLabel:
+          type: string
+        problem:
+          type: string
+    SettlementCheck:
+      type: object
+      required:
+      - settlements
+      - problems
+      properties:
+        settlements:
+          type: integer
+        problems:
+          type: integer

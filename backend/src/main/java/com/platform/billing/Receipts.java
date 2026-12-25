@@ -21,7 +21,6 @@ final class Receipts {
     private static final float WIDTH = 226.77f; // 80 mm
     private static final float MARGIN = 12;
     private static final float LINE = 12.5f;
-    private static final String RUPEE = "\u20B9";
 
     private Receipts() {}
 
@@ -118,10 +117,7 @@ final class Receipts {
     }
 
     static String money(long paise) {
-        String whole = String.valueOf(paise / 100);
-        String last = whole.length() > 3 ? whole.substring(whole.length() - 3) : whole;
-        String head = whole.length() > 3 ? whole.substring(0, whole.length() - 3).replaceAll("(\\d)(?=(\\d\\d)+$)", "$1,") + "," : "";
-        return RUPEE + head + last + "." + String.format("%02d", paise % 100);
+        return com.platform.common.web.Rupees.format(paise);
     }
 
     private static String quantity(BigDecimal q) {

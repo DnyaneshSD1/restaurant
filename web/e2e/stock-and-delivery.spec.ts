@@ -106,9 +106,15 @@ test('stock is bought, used by an order through its recipe, and a phone order is
   await expect(card.getByText('Collect ₹282.00')).toBeVisible(); // 240 + 12 GST + 30 delivery
   await card.getByLabel('Delivered by').selectOption({ label: 'Porter' });
   await card.getByRole('button', { name: /^Assign/ }).click();
-  const deliveries = ((await (await page.request.get('/api/v1/deliveries')).json()) as { data: { orderId: string; version: number }[] }).data;
-  const id = deliveries[0]!.orderId;
-  for (const [to, version] of [['ACCEPTED', 1], ['PREPARING', 2], ['READY', 3]] as const) await call('post', `/orders/${id}/transitions`, { to, version });
+  // Wait for the assignment to be saved before moving the order on, and take each version from the API.
+  await expect(card.getByRole('button', { name: /^Assign/ })).toBeDisabled();
+  const deliveries = async () => ((await (await page.request.get('/api/v1/deliveries')).json()) as { data: { orderId: string; partnerName?: string; version: number }[] }).data;
+  await expect.poll(async () => (await deliveries())[0]?.partnerName).toBe('Porter');
+  const id = (await deliveries())[0]!.orderId;
+  for (const to of ['ACCEPTED', 'PREPARING', 'READY']) {
+    const now = ((await (await page.request.get(`/api/v1/orders/${id}`)).json()) as { data: { version: number } }).data;
+    await call('post', `/orders/${id}/transitions`, { to, version: now.version });
+  }
   await page.reload();
   await page.getByRole('button', { name: /^Picked up/ }).click();
   await page.getByRole('button', { name: /^Delivered/ }).click();

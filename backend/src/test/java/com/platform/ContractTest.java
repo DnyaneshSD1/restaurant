@@ -16,7 +16,7 @@ import org.yaml.snakeyaml.Yaml;
 
 /** Keeps the code and api/openapi.yaml telling the same story. */
 class ContractTest extends IntegrationTest {
-    private static final int CURRENT_PHASE = 5;
+    private static final int CURRENT_PHASE = 6;
     @Autowired RequestMappingHandlerMapping requestMappingHandlerMapping;
 
     @Test

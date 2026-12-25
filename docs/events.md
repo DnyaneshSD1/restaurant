@@ -20,11 +20,10 @@ sequenceDiagram
 | Topic | Key | Main events | Used by |
 |---|---|---|---|
 | `tenant.events` | restaurant | TenantActivated, TenantSuspended, AccessChanged | sessions, caches |
-| `subscription.events` | restaurant | EntitlementsChanged, GraceStarted | entitlement cache, email |
+| `subscription.events` | restaurant | EntitlementsChanged, whenever the plan, its features or the subscription's status change | screens re-read the plan |
 | `menu.events` | restaurant | MenuChanged, ItemSoldOut | menu cache, partners |
 | `order.events` | order | OrderPlaced, OrderItemsAdded, OrderDishChanged, OrderPriorityChanged, OrderDeliveryAssigned, then one for each new status: OrderConfirmed, OrderAccepted, OrderPreparing, OrderReady, OrderCompleted | live screens, notices, stock, reports |
-| `billing.events` | bill (branch for a bill request) | BillOpened, BillChanged, BillSplit, BillSettled, BillCancelled, BillRequested | till, waiter, reports |
-| `payment.events` | bill | PaymentCaptured, RefundSettled | billing, customer |
+| `billing.events` | bill (branch for a bill request) | BillOpened, BillChanged, BillSplit, BillSettled, BillCancelled, BillRequested; PaymentStarted, PaymentCaptured (with a notice when a link is paid), PaymentFailed, RefundSettled, RefundFailed (with a notice) | till, waiter, payments, reports |
 | `inventory.events` | ingredient | StockLow, with a notice for the branch's stock keepers | notices |
 | `delivery.events` | order | DeliveryAssigned, Delivered | customer, orders |
 | `integration.events` | order | ExternalOrderReceived | orders |
@@ -38,5 +37,6 @@ sequenceDiagram
 - Two consumer groups read `order.events` and `billing.events` today: `live` (to screens, through Redis) and `notices` (in-app notification rows), which also reads `inventory.events`.
 - New fields are optional. A breaking change gets a new `schema_version`, and both run until old messages expire.
 - A failed message is tried 3 times with growing delays, then goes to `<topic>.dead` and raises an alert.
+- Payments are not applied through Kafka either: a payment, the bill it settles and its invoice commit together, and Razorpay's own events arrive by signed webhook (see architecture.md).
 - Stock is not moved by events: it follows the order in the same transaction (see architecture.md). Events only tell people.
 - If Kafka is down, orders are still saved. Live updates pause, screens refresh from the API every 10 seconds, and the relay catches up later.

@@ -235,6 +235,51 @@ SELECT t.refused('deleting a delivery zone', format('DELETE FROM delivery_zone W
 SELECT t.refused('a delivery order with a phone that is not Indian', format('INSERT INTO orders (tenant_id, branch_id, number, fulfilment, source, tax_treatment, subtotal_paise, tax_paise, idempotency_key, delivery_address) VALUES (%L,%L,''D-1'',''DELIVERY'',''POS'',''RESTAURANT_PAYS'',1,0,''d1'',''{"name":"Asha","phone":"12345","line1":"1 Road","city":"Bengaluru","pinCode":"560001"}'')', :B, :B));
 SELECT t.refused('two partner records for one employee', format('INSERT INTO delivery_partner (tenant_id, membership_id, name) VALUES (%L,%L,''a''),(%L,%L,''b'')', :B, :M, :B, :M));
 RESET ROLE;
+-- Phase 6: payment links, refunds, the register, subscriptions and Razorpay tokens (as the app, at restaurant B)
+SET LOCAL ROLE app_user;
+SELECT set_config('app.tenant_id', :B, true), set_config('app.user_id', :U, true);
+\set G '''ffffffff-0000-4000-8000-000000000007'''
+\set P '''ffffffff-0000-4000-8000-000000000008'''
+INSERT INTO gateway_account (id, tenant_id, provider, public_id, account_ref, secret_ref, status) VALUES (:G, :B, 'RAZORPAY', 'abcdefghijklmnopqrstuvwxyz012345', 'acc_1', 'gateway_credential', 'ACTIVE');
+INSERT INTO gateway_credential (tenant_id, gateway_account_id, sealed_access, sealed_refresh, sealed_webhook_secret, public_token, access_expires_at) VALUES (:B, :G, '\x01', '\x02', '\x03', 'rzp_test_oauth_1', now() + interval '90 days');
+INSERT INTO payment (id, tenant_id, bill_id, gateway_account_id, method, amount_paise, status, idempotency_key) VALUES (:P, :B, :U, :G, 'PAYMENT_LINK', 400, 'PENDING', 'l1');
+SELECT t.refused('cash beyond what a waiting payment link leaves', format('INSERT INTO payment (tenant_id, bill_id, method, amount_paise, status, idempotency_key) VALUES (%L,%L,''UPI'',200,''CAPTURED'',''u9'')', :B, :U));
+SELECT t.refused('a payment link without the restaurant''s account', format('INSERT INTO payment (tenant_id, bill_id, method, amount_paise, status, idempotency_key) VALUES (%L,%L,''PAYMENT_LINK'',1,''PENDING'',''l2'')', :B, :U));
+UPDATE payment SET status = 'CAPTURED', provider_payment_ref = 'pay_1' WHERE id = :P;
+SELECT t.ok('a paid link is captured with its time', (SELECT captured_at IS NOT NULL FROM payment WHERE id = :P));
+SELECT t.refused('a captured payment failing later', format('UPDATE payment SET status = ''FAILED'' WHERE id = %L', :P));
+SELECT t.refused('changing a payment''s amount', format('UPDATE payment SET amount_paise = 1 WHERE id = %L', :P));
+INSERT INTO refund (id, tenant_id, payment_id, amount_paise, reason, status, idempotency_key) VALUES (:P, :B, :P, 300, 'Cold food', 'REQUESTED', 'r9');
+INSERT INTO payment (tenant_id, bill_id, method, amount_paise, status, idempotency_key) VALUES (:B, :U, 'UPI', 300, 'CAPTURED', 'u10');
+SELECT t.ok('a refund on an open bill frees its share', (SELECT count(*) = 2 FROM payment WHERE bill_id = :U AND status = 'CAPTURED'));
+UPDATE refund SET status = 'SETTLED' WHERE id = :P;
+SELECT t.ok('a settled refund has its time', (SELECT settled_at IS NOT NULL FROM refund WHERE id = :P));
+SELECT t.refused('a settled refund failing later', format('UPDATE refund SET status = ''FAILED'' WHERE id = %L', :P));
+SELECT t.refused('a refund without a reason', format('INSERT INTO refund (tenant_id, payment_id, amount_paise, reason, status, idempotency_key) VALUES (%L,%L,1,'' '',''REQUESTED'',''r10'')', :B, :P));
+INSERT INTO register_shift (id, tenant_id, branch_id, opened_by, opening_paise) VALUES (:G, :B, :B, :M, 1000);
+INSERT INTO payment (id, tenant_id, bill_id, shift_id, method, amount_paise, status, idempotency_key) VALUES (:G, :B, :U, :G, 'CASH', 100, 'CAPTURED', 'c9');
+INSERT INTO refund (tenant_id, payment_id, shift_id, amount_paise, reason, status, idempotency_key) VALUES (:B, :G, :G, 30, 'Change short', 'SETTLED', 'r11');
+UPDATE register_shift SET closed_at = now(), counted_paise = 1070, closed_by = :M WHERE id = :G;
+SELECT t.ok('closing works out the cash expected: 1000 + 100 - 30', (SELECT expected_paise = 1070 FROM register_shift WHERE id = :G));
+SELECT t.refused('reopening a closed register', format('UPDATE register_shift SET closed_at = NULL WHERE id = %L', :G));
+SELECT t.refused('a restaurant changing its own plan', format('UPDATE subscription SET plan_code = ''ELITE_PLUS'' WHERE tenant_id = %L', :B));
+SELECT t.refused('a restaurant writing its own invoice', format('INSERT INTO platform_invoice (tenant_id, subscription_id, number, branch_count, subtotal_paise, tax_paise, status) SELECT tenant_id, id, ''X1'', 1, 0, 0, ''PAID'' FROM subscription WHERE tenant_id = %L', :B));
+SELECT set_config('app.tenant_id', :A, true);
+SELECT t.ok('another restaurant sees none of these tokens', (SELECT count(*) = 0 FROM gateway_credential));
+SELECT t.ok('or its payment link', (SELECT count(*) = 0 FROM payment WHERE id = :P));
+RESET ROLE;
+SET LOCAL ROLE app_admin;
+SELECT t.refused('Super Admin reading a restaurant''s Razorpay tokens', 'SELECT count(*) FROM gateway_credential');
+INSERT INTO platform_invoice (id, tenant_id, subscription_id, number, branch_count, subtotal_paise, tax_paise, status, kind, covers_from, covers_to)
+SELECT :P, tenant_id, id, 'PL2627-900', 1, 39900, 7182, 'OPEN', 'RENEWAL', period_end, period_end + interval '1 month' FROM subscription WHERE tenant_id = :B;
+SELECT t.ok('an invoice totals subtotal, less credit and offer, plus tax', (SELECT total_paise = 47082 FROM platform_invoice WHERE id = :P));
+SELECT t.refused('a second renewal for the same term', format('INSERT INTO platform_invoice (tenant_id, subscription_id, number, branch_count, subtotal_paise, tax_paise, status, kind, covers_from, covers_to) SELECT tenant_id, id, ''PL2627-901'', 1, 1, 0, ''OPEN'', ''RENEWAL'', period_end, period_end + interval ''1 month'' FROM subscription WHERE tenant_id = %L', :B));
+SELECT t.refused('changing an issued invoice''s amount', format('UPDATE platform_invoice SET subtotal_paise = 1 WHERE id = %L', :P));
+SELECT t.refused('marking an invoice paid with no time', format('UPDATE platform_invoice SET status = ''PAID'' WHERE id = %L', :P));
+UPDATE platform_invoice SET status = 'PAID', paid_at = now() WHERE id = :P;
+SELECT t.refused('voiding a paid invoice', format('UPDATE platform_invoice SET status = ''VOID'', void_reason = ''x'' WHERE id = %L', :P));
+SELECT t.refused('editing a price instead of adding one', 'UPDATE plan_price SET per_branch_paise = 1');
+RESET ROLE;
 RESET ROLE;
 SELECT t.ok('yearly savings: 189, 189, 389, 489 rupees', (SELECT array_agg((m.per_branch_paise*12 - a.per_branch_paise)/100 ORDER BY p.rank) = ARRAY[189,189,389,489]::bigint[]
   FROM plan p JOIN plan_price m ON m.plan_code = p.code AND m.cycle='MONTHLY' JOIN plan_price a ON a.plan_code = p.code AND a.cycle='ANNUAL'));

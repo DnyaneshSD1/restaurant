@@ -1,6 +1,6 @@
 # Project status
 
-Updated 22 December 2026. A feature is complete only when its backend, frontend, validation, authorization and tests exist.
+Updated 24 December 2026. A feature is complete only when its backend, frontend, validation, authorization and tests exist.
 
 | Phase | State |
 |---|---|
@@ -8,10 +8,46 @@ Updated 22 December 2026. A feature is complete only when its backend, frontend,
 | 2. Sign-in, tenancy and entitlements | Complete |
 | 3. Core restaurant operations | Complete |
 | 4. Kitchen, waiter, billing and live updates | Complete |
-| 5. Inventory, purchasing and delivery | Built and tested. Closes when CI passes |
-| 6. Subscriptions and payments | Next |
+| 5. Inventory, purchasing and delivery | Complete |
+| 6. Subscriptions and payments | Built and tested. Closes when CI passes |
+| 7. Customer experience | Next |
 
-Phase 5's exit test, "stock is bought, used by an order through its recipe, and a phone order is delivered", runs as a browser journey against the real API (`web/e2e/stock-and-delivery.spec.ts`). Phase 4's trading day (`trading-day.spec.ts`) still runs too.
+Phase 6's exit test was "replayed and out-of-order webhooks change nothing; renewal, failure and proration pass". It runs in the backend tests against a Razorpay stand-in (`subscription/BillingTest`, `payment/PaymentTest`), because the browser journeys have no Razorpay account. The browser journey `payments.spec.ts` covers the rest: moving to Elite, split payments, a refund from the register, and closing it.
+
+## Phase 6
+
+| Feature | Backend | Web | Apps |
+|---|---|---|---|
+| Plans and prices per branch, monthly or yearly | Done | Done | Not planned |
+| Trials, changes during a trial free and immediate | Done | Done | Not planned |
+| Upgrades once paid, credit for unused days by the day | Done | Done | Not planned |
+| Downgrades and a change to monthly at the renewal | Done | Done | Not planned |
+| Renewal invoice a week ahead, grace, expiry, paying after expiry | Done | Done | Banner |
+| Branches opened mid-term charged for the rest of it | Done | Shown on the invoice | Not planned |
+| Subscription invoices: numbered, 18% GST split by state, PDF | Done | Done | Not planned |
+| Paying in Razorpay Checkout, confirmed at once and by webhook | Done | Done | Not planned |
+| Offers: a percentage off one invoice | Done | Super Admin | Not planned |
+| Super Admin: invoices, recording bank transfers, voiding, plans and prices, changing a subscription by hand | Done | Done | Not planned |
+| Connecting the restaurant's own Razorpay account | Done | Done | Not planned |
+| Payments at the counter: cash, UPI to the restaurant's code, card machine; part payments | Done | Done | Bills tab |
+| Payment links, confirmed by Razorpay's signed event | Done | Done | Bills tab |
+| Refunds, online and at the counter, with credit notes | Done | Done | Not planned |
+| Transaction history | Done | Done | Not planned |
+| The cash register: open, count and close | Done | Done | Not planned |
+| Reconciliation with Razorpay's settlements, line by line | Done | Done | Not planned |
+| Customers paying online themselves | Ready in the API | Phase 7 | Phase 7 |
+
+Decisions in this phase:
+
+- **Upgrades start once paid.** The credit is worked out from the day of the quote, so an unpaid upgrade invoice is voided after two days.
+- **Automatic renewal is not built.** It needs a Razorpay mandate (UPI Autopay or card recurring). Renewals are invoiced a week ahead and paid from the invoice; the contract accepts only `autoRenew: false`.
+- **The first branch is in the price.** A term is always charged for at least one branch, so a restaurant's first branch never gets a mid-term charge.
+- **A changed plan or branch count replaces the open renewal invoice** rather than adding a second one.
+- **On Elite the till records how a bill was paid** and no longer offers "Mark as paid". A bill with payments cannot be discounted, split or cancelled until they are refunded; a paid bill is reversed by refunding its payments, each with a credit note.
+- **Refunds of counter payments are recorded, not made**: cash comes out of the register, and a card or UPI refund is done on the machine or app.
+- **Reconciliation only reports.** Lines that do not match are listed; nothing is corrected automatically.
+- **Settlements are shown only to people who work at every branch**, because a settlement covers the whole account.
+- **Without Razorpay keys, nothing pretends.** No platform account: invoices are paid by bank transfer and Super Admin records them. No partner application: connecting is shown as not available yet.
 
 ## Phase 5
 
@@ -74,11 +110,11 @@ Decisions in this phase:
 
 | Where | Count | What |
 |---|---|---|
-| Database | 95 | Isolation, order rules, money, stock ledger and cost, purchasing, transfers, delivery, bills, invoices, message queue |
-| Backend | 180 | Over HTTP with real PostgreSQL and Redis; the live path with an in-process Kafka and a real WebSocket |
-| Web | 111 | Screens, the live connection and the client |
-| Browser, end to end | 9 journeys at 2 sizes | Real website, API, Kafka and WebSocket, with accessibility checks |
-| Mobile | 64 | Client, session, sign-in, work, kitchen, deliveries, stock and live screens |
+| Database | 117 | Isolation, order rules, money, stock ledger and cost, purchasing, transfers, delivery, bills, invoices, payments and links, refunds, the register, subscription invoices, Razorpay tokens, message queue |
+| Backend | 211 | Over HTTP with real PostgreSQL and Redis; the live path with an in-process Kafka and a real WebSocket; Razorpay through a stand-in server |
+| Web | 133 | Screens, the live connection and the client |
+| Browser, end to end | 10 journeys at 2 sizes | Real website, API, Kafka and WebSocket, with accessibility checks |
+| Mobile | 69 | Client, session, sign-in, work, kitchen, deliveries, stock, bills and live screens |
 
 ## Needed from outside
 
@@ -86,7 +122,10 @@ Decisions in this phase:
 2. **An email provider** (SMTP settings) and a sending domain.
 3. **An S3 bucket** and, ideally, a CDN address for pictures.
 4. **A Firebase project** for phone notifications. The apps register devices (`PUT /me/devices`), but nothing is pushed until the project's keys are set; notices appear in the app and on the web meanwhile.
-5. A chartered accountant's opinion on discovery and GST, the invoice layout, and GST on delivery fees. Zomato and Swiggy partner access.
+5. A chartered accountant's opinion on discovery and GST, the invoice layout, GST on delivery fees, and the SAC code and wording of subscription invoices (997331 for now). Zomato and Swiggy partner access.
+6. **The platform's own Razorpay account**, for subscription payments: its key, secret and a webhook to `/api/v1/webhooks/platform/razorpay`. Until then invoices are paid by bank transfer.
+7. **Razorpay partner registration** (a Technology Partner application), so restaurants can connect their own accounts. Once it exists, check in Razorpay's test mode that a partner token may create the per-restaurant webhook (`POST /v2/accounts/{id}/webhooks`); the documentation implies it, and the app says so plainly if it cannot.
+8. **The platform's GSTIN, legal name and address** for subscription invoices.
 
 ## Known limits and debt
 
@@ -101,5 +140,8 @@ Decisions in this phase:
 - A combo uses its own recipe; it does not add up the recipes of the dishes in it.
 - Changed permissions reach a signed-in employee within 10 minutes; live connections are checked again at the same time. Switching someone off works at once.
 - Docker images and the full compose setup have not been started by me; the configuration is validated.
-- No content security policy on the website yet.
+- No content security policy on the website yet. When one is added it must allow Razorpay Checkout (`checkout.razorpay.com`).
+- Razorpay has been reached only through the stand-in, which follows its documented API. The first run against Razorpay's test mode should be watched.
+- A customer cannot pay online yet: the API takes the payment, but the QR page that offers it is Phase 7.
+- Proration counts whole days left and ignores the hours, in the restaurant's favour.
 - Password, lockout and privacy rules need a security review before a pilot.

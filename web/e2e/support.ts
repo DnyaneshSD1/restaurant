@@ -97,6 +97,9 @@ export async function fillRegistration(page: Page, name: string, email: string) 
 
 /** Automatic accessibility check, and no sideways scrolling. */
 export async function wellMade(page: Page) {
+  // Colours are judged as they settle: a button fading in after it is enabled is briefly too faint, and a slow
+  // machine is more likely to be checked mid-fade. Wait until no transition or animation is running.
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'), undefined, { timeout: 5_000 }).catch(() => {});
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${Date.now()}-${page.viewportSize()?.width}.png` });
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(', ')}`)).toEqual([]);

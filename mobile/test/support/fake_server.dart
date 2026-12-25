@@ -125,6 +125,7 @@ Json anOrder({String id = 'o1', String status = 'CONFIRMED', int version = 1, Li
 /// unless a test sets up a fake one.
 void workExtras(FakeServer server) => server
   ..on('GET /me/notifications', data: <Json>[])
+  ..on('GET /me/entitlements', data: {'plan': 'PRO', 'subscriptionStatus': 'ACTIVE', 'features': <Json>[]})
   ..on('POST /live/tickets', status: 503, code: 'UNAVAILABLE', message: 'Not in this test');
 
 /// What the work screen asks for as it opens.

@@ -102,3 +102,72 @@ test('cancelling a paid bill explains the credit note', async () => {
   await userEvent.click(dialog.getByRole('button', { name: 'Cancel bill' }));
   await expect.poll(() => calls.find((c) => c.path === '/bills/bl1/cancel')?.body).toEqual({ reason: 'Wrong table', version: 1 });
 });
+
+const elite = { data: { plan: 'ELITE', subscriptionStatus: 'ACTIVE', features: [{ feature: 'payments.online', included: true }, { feature: 'payments.tracking', included: true }] } };
+const cashierElite = { ...cashier, permissions: [...cashier.permissions, 'payment.view', 'payment.collect'] };
+
+test('on Elite the till takes part in cash and the rest by UPI, and no longer marks bills paid by hand', async () => {
+  let current: Schemas['Bill'] = bill;
+  let payments: Schemas['Payment'][] = [];
+  const calls = mockApi(base(cashierElite, { 'GET /me/entitlements': elite, 'GET /orders': { data: [] }, 'GET /bills': () => ({ data: [current] }), 'GET /bills/bl1': () => ({ data: current }),
+    'GET /payments': () => ({ data: payments }),
+    'POST /bills/bl1/payments': (c: Call) => {
+      const b = c.body as { method: string; amount: number };
+      const p: Schemas['Payment'] = { id: `p${payments.length + 1}`, billId: 'bl1', branchId: 'b1', billLabel: 'Table T4', method: b.method, amount: b.amount, refunded: 0, status: 'CAPTURED', createdAt: '2026-12-20T10:00:00Z', capturedAt: '2026-12-20T10:00:00Z', refunds: [] };
+      payments = [...payments, p];
+      const paid = payments.reduce((s, x) => s + x.amount, 0);
+      current = paid >= bill.total ? { ...bill, paid, due: 0, status: 'SETTLED', invoiceNumber: 'INV2627-3', invoiceKind: 'TAX_INVOICE', settledAt: '2026-12-20T11:00:00Z' } : { ...bill, paid, due: bill.total - paid };
+      return { status: 201, data: p };
+    } }));
+  renderAt(<Till />);
+  await userEvent.click(await screen.findByRole('button', { name: /Table T4/ }));
+  const panel = within(await screen.findByRole('region', { name: 'Bill' }));
+  await userEvent.click(await panel.findByRole('button', { name: 'Take payment' }));
+  expect(panel.queryByRole('button', { name: 'Mark as paid' })).toBeNull();
+  let dialog = within(screen.getByRole('dialog'));
+  await userEvent.clear(dialog.getByLabelText('Rupees'));
+  await userEvent.type(dialog.getByLabelText('Rupees'), '200');
+  await userEvent.click(dialog.getByRole('button', { name: 'Record payment' }));
+  expect(await dialog.findByText('Cash payment of ₹200.00 taken.')).toBeTruthy();
+  await userEvent.click(dialog.getByRole('button', { name: 'Take the rest' }));
+  dialog = within(screen.getByRole('dialog'));
+  expect((dialog.getByLabelText('Rupees') as HTMLInputElement).value).toBe('221');
+  await userEvent.selectOptions(dialog.getByLabelText('How it is paid'), 'UPI');
+  await userEvent.click(dialog.getByRole('button', { name: 'Record payment' }));
+  expect(await dialog.findByText('UPI payment of ₹221.00 taken. The bill is paid.')).toBeTruthy();
+  const [first, second] = calls.filter((c) => c.path === '/bills/bl1/payments');
+  expect(first!.body).toEqual({ method: 'CASH', amount: 20000 });
+  expect(second!.body).toEqual({ method: 'UPI', amount: 22100 });
+  expect(first!.headers.get('Idempotency-Key')).not.toBe(second!.headers.get('Idempotency-Key'));
+  await userEvent.click(dialog.getByRole('button', { name: 'Done' }));
+  expect(await panel.findByText(/Tax invoice INV2627-3/)).toBeTruthy();
+});
+
+test('a payment link waits for the guest, can be copied or cancelled, and holds its share of the bill', async () => {
+  const link: Schemas['Payment'] = { id: 'pl', billId: 'bl1', branchId: 'b1', billLabel: 'Table T4', method: 'PAYMENT_LINK', amount: 42100, refunded: 0, status: 'PENDING', online: true, linkUrl: 'https://rzp.io/i/abc', createdAt: '2026-12-20T10:00:00Z', refunds: [] };
+  let current: Schemas['Bill'] = bill;
+  let payments: Schemas['Payment'][] = [];
+  const calls = mockApi(base(cashierElite, { 'GET /me/entitlements': elite, 'GET /orders': { data: [] }, 'GET /bills': () => ({ data: [current] }), 'GET /bills/bl1': () => ({ data: current }),
+    'GET /payments': () => ({ data: payments }),
+    'POST /bills/bl1/payments': () => { payments = [link]; current = { ...bill, pending: 42100, due: 0 }; return { status: 201, data: link }; },
+    'POST /payments/pl/cancel': () => { payments = [{ ...link, status: 'FAILED', failureReason: 'Cancelled by Kiran', linkUrl: undefined }]; current = bill; return { data: payments[0] }; } }));
+  renderAt(<Till />);
+  await userEvent.click(await screen.findByRole('button', { name: /Table T4/ }));
+  const panel = within(await screen.findByRole('region', { name: 'Bill' }));
+  await userEvent.click(await panel.findByRole('button', { name: 'Take payment' }));
+  const dialog = within(screen.getByRole('dialog'));
+  await userEvent.selectOptions(dialog.getByLabelText('How it is paid'), 'PAYMENT_LINK');
+  await userEvent.type(dialog.getByLabelText("Guest's mobile number"), '12345');
+  expect(dialog.getByText('Enter a 10-digit Indian mobile number.')).toBeTruthy();
+  await userEvent.clear(dialog.getByLabelText("Guest's mobile number"));
+  await userEvent.type(dialog.getByLabelText("Guest's mobile number"), '98765 43210');
+  await userEvent.click(dialog.getByRole('button', { name: 'Make payment link' }));
+  expect(await dialog.findByText(/Razorpay is texting it to the guest/)).toBeTruthy();
+  expect(calls.find((c) => c.path === '/bills/bl1/payments')?.body).toEqual({ method: 'PAYMENT_LINK', amount: 42100, guestPhone: '+919876543210' });
+  await userEvent.click(dialog.getByRole('button', { name: 'Done' }));
+  expect(await panel.findByText('Waiting for a payment link')).toBeTruthy();
+  expect(panel.queryByRole('button', { name: 'Take payment' })).toBeNull();
+  expect(panel.queryByRole('button', { name: 'Split' })).toBeNull();
+  await userEvent.click(panel.getByRole('button', { name: 'Cancel link' }));
+  expect(await panel.findByRole('button', { name: 'Take payment' })).toBeTruthy();
+});

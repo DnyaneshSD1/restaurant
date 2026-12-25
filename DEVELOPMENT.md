@@ -45,7 +45,7 @@ flutter run -t lib/main_staff.dart --dart-define=API_ORIGIN=http://10.0.2.2:8000
 
 | To change | Do this |
 |---|---|
-| The database | Add a new `V15__...sql`; never edit one that has been released. Add a rule to `db/tests`. Run `python3 tools/generate_docs.py` |
+| The database | Add a new `V16__...sql`; never edit one that has been released. Add a rule to `db/tests`. Run `python3 tools/generate_docs.py` |
 | A plan, feature or permission | Same: these are rows, so they need a migration |
 | The API | Edit `api/openapi.yaml` first, then `cd web && npm run api:types`. `ContractTest` fails if code and contract differ |
 | A restaurant endpoint | Reach data through `TenantTransactions`. Add `@PreAuthorize` for the permission and `@RequiresFeature` for the plan feature |
@@ -84,6 +84,9 @@ cd ../web && KAFKA_SERVERS=$(cat ../backend/target/kafka-servers.txt) npm run e2
 | Buying | `/restaurant/purchasing`: suppliers, purchase orders, receiving goods | On the web |
 | Dispatch | `/restaurant/deliveries`: open deliveries, assigning riders, zones, partners | On the web |
 | Rider | `/restaurant/deliveries`: my deliveries, call, map, picked up, delivered | Deliveries tab |
+| Payments | `/restaurant/payments`: transactions and refunds, the register, settlements, the Razorpay account | Bills tab (Elite): take a payment or send a link |
+| Subscription | `/restaurant/subscription`: the plan, invoices to pay, changing plan | A banner when unpaid or ended |
+| Super Admin billing | `/super-admin/billing`: invoices, plans and prices, offers; a restaurant's subscription on its page | Not in the apps |
 | Everyone | The bell: new orders, ready food and bill requests | The bell |
 
 Messages Super Admin can reword are at `/super-admin/messages`.
@@ -91,3 +94,13 @@ Messages Super Admin can reword are at `/super-admin/messages`.
 ## Environments
 
 `local`, `dev`, `staging` and `prod` are Spring profiles. Deployed ones log as JSON, require TLS for mail and take every password and key from the secrets manager. Only `local` may use plain HTTP or the local inbox. Put the API behind a proxy that overwrites `X-Forwarded-For`, as `infra/nginx/default.conf` does: attempt limits rely on it.
+
+## Razorpay locally
+
+Payments work without Razorpay: counter payments, the register and refunds of them need nothing. The backend tests run against a stand-in (`FakeRazorpay`) that answers as Razorpay's documented API does, so online payments, webhooks and settlements are tested without network access.
+
+To try the real thing in test mode, set the keys in `.env` (see `.env.example`):
+
+- `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET`: the platform's own test account. Point its webhook at `PUBLIC_ORIGIN/api/v1/webhooks/platform/razorpay` for `order.paid` and `payment.captured`. Razorpay must be able to reach that address; for a laptop, use a tunnel.
+- `RAZORPAY_OAUTH_CLIENT_ID` and `RAZORPAY_OAUTH_CLIENT_SECRET`: a partner application on Razorpay's Partner Dashboard, with the redirect URL `PUBLIC_ORIGIN/restaurant/payments/connect`.
+- To see the clock at work, shorten `platform.subscription.check-ms` and the settings `subscription.renewal_notice_days` and `subscription.grace_days`.

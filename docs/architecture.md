@@ -72,9 +72,11 @@ flowchart LR
   order --> employee
   payment --> billing
   payment --> subscription
+  payment --> employee
   restaurant --> tenant
   restaurant --> subscription
   subscription --> tenant
+  subscription --> notification
   superadmin --> notification
   superadmin --> subscription
   superadmin --> tenant
@@ -125,7 +127,7 @@ flowchart LR
 - A discount is taken before tax and shared across dishes by value, with leftover paise going to the largest shares. GST is then worked out once per rate, with CGST and SGST always equal, and the total is rounded to the rupee.
 - Marking a bill paid issues the invoice. Numbers have no gaps: one series per GST registration, financial year and kind (`INV2627-1` tax invoice, `BOS2627-1` bill of supply on the composition scheme, `RCT2627-1` receipt when unregistered), taken under a row lock.
 - A paid bill is never changed. Cancelling it issues a full credit note (`CN2627-1`) and the orders are owed again.
-- In Phase 4 every plan marks a bill paid only: the money is taken outside the app. Taking payments, refunds and the cash register are Phase 6.
+- Basic and Pro mark a bill paid; the money is taken outside the app (decision 5). From Elite the till records how each part was paid, and the bill settles itself once its payments cover it.
 - The receipt is an 80 mm PDF with an embedded Noto Sans font, so ₹ and Indian names print.
 
 ## Messages that must arrive
@@ -185,3 +187,32 @@ Public pages render on the server. Signed-in areas render in the browser and are
 - A partner is either an employee whose role may deliver, or an outside service moved by hand. Only the assigned rider, or someone who runs dispatch, may mark an order picked up or delivered.
 - The rider is told when an order is assigned and when it is ready. Screens that do not need the address see only the area: city and PIN code.
 - A delivered order stays on the rider's list until its bill is paid; a paid one is completed at the door.
+
+## Subscriptions
+
+- Plans, prices and features are rows. Code asks for a feature, never a plan. A price is added with a start date and never edited, so every invoice can be explained later.
+- The price is per open branch (decision 3); a term is always charged for at least one.
+- A trial ends like a term. Changes during it are free and immediate.
+- **Upgrade**, or a year instead of a month: an invoice is issued and the change happens only once it is paid. The unused part of the current term is credited by whole days. The quote holds for two days.
+- **Downgrade**, or a month instead of a year: chosen for the next term. Nothing changes until the renewal, and nothing is deleted.
+- **Renewal**: the invoice for the next term is issued a week before the term ends (`subscription.renewal_notice_days`) and emailed to the owner. Paid early, the term rolls over on time. Unpaid at the end, the restaurant gets a grace period (`subscription.grace_days`, 7), then expires: new orders stop, open orders and bills can be finished, everything can be read, and paying starts a fresh term from that day.
+- **A branch opened mid-term** is charged for the rest of the term, and for the next term too if that is already paid. Closing one replaces the open renewal with one for fewer branches; nothing is refunded.
+- **Offers** take a percentage off one invoice, once per restaurant. One chosen with a downgrade waits for the renewal.
+- **Automatic renewal is not built.** It needs a Razorpay mandate (UPI Autopay or card recurring); the field is in the contract and only false is accepted.
+- **Paying**: the platform's own Razorpay account. The browser opens Razorpay Checkout; its signed answer is checked at once, and the signed webhook does the same later. Either may come first, twice, or alone: an invoice is marked paid once, and a payment that does not match the invoice's total is not taken as payment. Without the platform's keys, invoices are paid by bank transfer and Super Admin records them.
+- **Invoices** are numbered PL2627-1, PL2627-2 and so on through India's financial year, with no gaps. GST is 18%, split CGST and SGST in the platform's state and IGST elsewhere; the SAC code and wording are for the CA to confirm. A paid or void invoice never changes.
+- Everything here writes through the platform connection. Restaurant requests may read their subscription but never write it.
+- One clock, on every node, every five minutes: each subscription is claimed with `SKIP LOCKED`, so two nodes never handle one twice.
+
+## Payments
+
+- **Each restaurant's own Razorpay account** (decision 2), connected through Razorpay's partner sign-in. The platform never holds a restaurant's money or its Razorpay password. It keeps the tokens Razorpay issues, sealed with the data key; Super Admin's database role cannot read them. Tokens are refreshed every night, well inside their 90 days.
+- On connecting, a webhook is created on the restaurant's account, pointing at its own address (`/webhooks/razorpay/{publicId}`) and signed with a secret made for it. An event is checked against that restaurant's secret, so one restaurant's address and secret can never touch another's payments.
+- **Counter payments** (cash into the register, a card machine, the restaurant's own UPI code) are recorded at once. Cash needs an open register.
+- **Payment links** go through Razorpay. The link's row is saved before Razorpay is asked, and it holds its share of the bill, so cash taken meanwhile can never overpay it. It counts only when Razorpay's signed `payment_link.paid` event arrives.
+- **Repeats are harmless.** Every payment and refund has a request key. Every webhook is stored once by Razorpay's event ID. An event that cannot be applied yet, such as a refund's result before our record of it, waits and is retried for ten minutes.
+- **Refunds** never exceed what was paid, which the database guards. An online refund settles when Razorpay says so; a refund on a settled bill gets a credit note in the GST registration's series. If Razorpay's answer is lost, the refund waits, and its event, which carries our ID in its notes, settles it.
+- A bill with payments no longer changes: no discount, split or cancellation until they are refunded.
+- **The register**: one open at a time per branch. At closing, the database works out the cash expected (float, plus cash taken, less cash refunded); a difference needs a note.
+- **Reconciliation**: every morning, the last three days of Razorpay's settlements are fetched for each connected account and matched line by line with payments and refunds here. A line that does not match, or that was never recorded here, is listed for someone to look at. Nothing is changed automatically.
+- Card and UPI details are typed only into Razorpay's own pages. Tokens, keys and secrets are never logged.

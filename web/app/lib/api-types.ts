@@ -702,8 +702,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Pay the open invoice */
+        /** Start paying an open invoice */
         post: operations["paySubscription"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/subscription/checkout/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm a payment from Razorpay Checkout at once */
+        post: operations["verifySubscriptionPayment"];
         delete?: never;
         options?: never;
         head?: never;
@@ -719,6 +736,23 @@ export interface paths {
         };
         /** Subscription invoices */
         get: operations["listPlatformInvoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/subscription/invoices/{id}/invoice.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download an invoice */
+        get: operations["platformInvoicePdf"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1313,6 +1347,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/payments/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel a payment link that is still waiting */
+        post: operations["cancelPayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/payments/{id}/refunds": {
         parameters: {
             query?: never;
@@ -1347,6 +1398,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/settlements/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One settlement, line by line */
+        get: operations["getSettlement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settlements/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Fetch the last seven days of settlements now */
+        post: operations["refreshSettlements"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/gateway-account": {
         parameters: {
             query?: never;
@@ -1359,7 +1444,8 @@ export interface paths {
         /** Connect the restaurant’s own account */
         put: operations["connectGateway"];
         post?: never;
-        delete?: never;
+        /** Disconnect the Razorpay account */
+        delete: operations["disconnectGateway"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1372,7 +1458,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Registers, open first */
+        get: operations["listShifts"];
         put?: never;
         /** Open the register */
         post: operations["openShift"];
@@ -2108,6 +2195,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/invoices/{id}/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a payment made outside Razorpay */
+        post: operations["adminRecordInvoicePayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/invoices/{id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Void an open invoice */
+        post: operations["adminVoidInvoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/invoices/{id}/invoice.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download an invoice */
+        get: operations["adminInvoicePdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/restaurants/{id}/subscription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A restaurant's subscription */
+        get: operations["adminSubscription"];
+        /** Change a subscription by hand */
+        put: operations["adminOverrideSubscription"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/plans/{code}": {
         parameters: {
             query?: never;
@@ -2234,7 +2390,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Offers */
+        get: operations["adminPromotions"];
         put?: never;
         /** Create an offer */
         post: operations["adminCreatePromotion"];
@@ -2826,6 +2983,7 @@ export interface components {
             charges: components["schemas"]["Paise"];
             roundOff: components["schemas"]["Paise"];
             total: components["schemas"]["Paise"];
+            /** @description Still to pay: the total less payments taken and links waiting */
             due: components["schemas"]["Paise"];
             /** @enum {string} */
             status: "OPEN" | "SETTLED" | "CANCELLED";
@@ -2849,6 +3007,10 @@ export interface components {
              */
             invoiceKind?: "TAX_INVOICE" | "BILL_OF_SUPPLY" | "RECEIPT";
             creditNoteNumber?: string;
+            /** @description Payments taken so far */
+            readonly paid?: components["schemas"]["Paise"];
+            /** @description Payment links waiting for the guest */
+            readonly pending?: components["schemas"]["Paise"];
         };
         /** @description Several orders on one bill is a merge. */
         BillInput: {
@@ -2923,6 +3085,14 @@ export interface components {
             providerOrderId: string;
             publicKey: string;
             amount: components["schemas"]["Paise"];
+            /** Format: uuid */
+            invoiceId?: string;
+            description?: string;
+            name?: string;
+            prefill?: {
+                email?: string;
+                contact?: string;
+            };
         };
         CodeRequest: {
             phone: components["schemas"]["Phone"];
@@ -3127,13 +3297,25 @@ export interface components {
         GatewayAccount: {
             /** @enum {string} */
             provider: "RAZORPAY";
-            accountRef: string;
             /** @enum {string} */
-            status: "PENDING" | "ACTIVE" | "DISABLED";
-            webhookUrl: string;
+            status: "NOT_CONNECTED" | "PENDING" | "ACTIVE" | "DISABLED";
+            /** @description False until the platform is registered as a Razorpay partner; connecting is then not possible yet. */
+            available: boolean;
+            /** @description Razorpay's account ID */
+            accountRef?: string;
+            /** @enum {string} */
+            mode?: "test" | "live";
+            webhookUrl?: string;
+            /** @description Razorpay's sign-in page, while not connected */
+            connectUrl?: string;
+            /** Format: date-time */
+            connectedAt?: string;
+            problem?: string;
         };
         GatewayConnect: {
             authorizationCode: string;
+            /** @description Returned by Razorpay as it was sent; proves the sign-in started here */
+            state: string;
         };
         Gstin: string;
         ImportProblem: {
@@ -3508,19 +3690,36 @@ export interface components {
             id: string;
             /** Format: uuid */
             billId: string;
+            /** Format: uuid */
+            branchId: string;
+            billLabel: string;
             method: string;
             amount: components["schemas"]["Paise"];
             refunded: components["schemas"]["Paise"];
             /** @enum {string} */
             status: "PENDING" | "CAPTURED" | "FAILED";
+            /** @description Taken through Razorpay, so it appears in settlements */
+            online?: boolean;
+            /** @description The payment link to share, while it waits */
+            linkUrl?: string;
+            failureReason?: string;
+            takenBy?: string;
             checkout?: components["schemas"]["CheckoutSession"];
             /** Format: date-time */
             createdAt: string;
+            /** Format: date-time */
+            capturedAt?: string;
+            refunds: components["schemas"]["Refund"][];
         };
         PaymentInput: {
-            /** @enum {string} */
+            /**
+             * @description PAYMENT_LINK goes through the restaurant's Razorpay account and waits for the guest. The others are taken at the counter: cash into the register, a card machine, or the restaurant's own UPI code.
+             * @enum {string}
+             */
             method: "CASH" | "UPI" | "CREDIT_CARD" | "DEBIT_CARD" | "NET_BANKING" | "WALLET" | "PAYMENT_LINK";
             amount: components["schemas"]["Paise"];
+            /** @description For a payment link: Razorpay texts it to this number */
+            guestPhone?: components["schemas"]["Phone"];
         };
         /** @example +919876543210 */
         Phone: string;
@@ -3533,18 +3732,46 @@ export interface components {
             monthlyPerBranch: components["schemas"]["Paise"];
             annualPerBranch: components["schemas"]["Paise"];
             features: components["schemas"]["Entitlement"][];
+            /** @description Prices that start later */
+            nextPrices?: components["schemas"]["PlanPrice"][];
         };
         PlatformInvoice: {
             /** Format: uuid */
             id: string;
             number: string;
+            /** @enum {string} */
+            kind: "RENEWAL" | "UPGRADE" | "BRANCH";
+            description: string;
+            /** @enum {string} */
+            plan?: "BASIC" | "PRO" | "ELITE" | "ELITE_PLUS";
+            /** @enum {string} */
+            cycle?: "MONTHLY" | "ANNUAL";
             branchCount: number;
+            subtotal: components["schemas"]["Paise"];
+            credit: components["schemas"]["Paise"];
+            discount: components["schemas"]["Paise"];
+            tax: components["schemas"]["Paise"];
             total: components["schemas"]["Paise"];
             /** @enum {string} */
             status: "OPEN" | "PAID" | "VOID";
             /** Format: date-time */
             issuedAt: string;
-            pdfUrl?: string;
+            /** Format: date-time */
+            dueAt?: string;
+            /** Format: date-time */
+            paidAt?: string;
+            /** Format: date-time */
+            coversFrom?: string;
+            /** Format: date-time */
+            coversTo?: string;
+            pdfUrl: string;
+            /** Format: uuid */
+            restaurantId?: string;
+            /** @description Super Admin lists only */
+            restaurantName?: string;
+            /** @description How Super Admin recorded an offline payment */
+            paidNote?: string;
+            voidReason?: string;
         };
         PlatformOverview: {
             activeRestaurants: number;
@@ -3572,17 +3799,22 @@ export interface components {
             timestamp: string;
             correlationId: string;
         };
+        /** @description Takes a percentage off one invoice, once per restaurant */
         Promotion: {
             /** Format: uuid */
-            id?: string;
+            readonly id?: string;
             code: string;
-            /** @enum {string} */
+            /**
+             * @description Only for this plan; absent for every plan
+             * @enum {string}
+             */
             plan?: "BASIC" | "PRO" | "ELITE" | "ELITE_PLUS";
             percentOff: number;
             /** Format: date-time */
             startsAt: string;
             /** Format: date-time */
             endsAt: string;
+            readonly redeemed?: number;
         };
         PublicCategory: {
             name: string;
@@ -3736,6 +3968,13 @@ export interface components {
             amount: components["schemas"]["Paise"];
             /** @enum {string} */
             status: "REQUESTED" | "SETTLED" | "FAILED";
+            reason: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            settledAt?: string;
+            creditNoteNumber?: string;
+            failureReason?: string;
         };
         RefundInput: {
             amount: components["schemas"]["Paise"];
@@ -3833,6 +4072,10 @@ export interface components {
         Settlement: {
             /** Format: uuid */
             id: string;
+            /** @description Razorpay's settlement ID */
+            reference?: string;
+            /** @description The bank transfer reference */
+            utr?: string;
             /** Format: date */
             settledOn: string;
             gross: components["schemas"]["Paise"];
@@ -3840,15 +4083,28 @@ export interface components {
             net: components["schemas"]["Paise"];
             /** @enum {string} */
             match: "PENDING" | "MATCHED" | "MISMATCH";
+            items: number;
+            problems: number;
+            /** @description On the single settlement only */
+            lines?: components["schemas"]["SettlementLine"][];
         };
         Shift: {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
             branchId: string;
+            branchName: string;
             openingCash: components["schemas"]["Paise"];
-            expectedCash?: components["schemas"]["Paise"];
+            cashTaken: components["schemas"]["Paise"];
+            cashRefunded: components["schemas"]["Paise"];
+            /** @description The float plus cash taken, less cash refunded */
+            expectedCash: components["schemas"]["Paise"];
             countedCash?: components["schemas"]["Paise"];
+            /** @description Counted less expected */
+            difference?: components["schemas"]["Paise"];
+            note?: string;
+            openedBy: string;
+            closedBy?: string;
             /** Format: date-time */
             openedAt: string;
             /** Format: date-time */
@@ -3856,6 +4112,7 @@ export interface components {
         };
         ShiftClose: {
             countedCash: components["schemas"]["Paise"];
+            /** @description Needed when the count differs from what was expected */
             note?: string;
         };
         ShiftOpen: {
@@ -3911,34 +4168,68 @@ export interface components {
             id: string;
             /** @enum {string} */
             plan: "BASIC" | "PRO" | "ELITE" | "ELITE_PLUS";
-            /** @enum {string} */
+            planName: string;
+            /**
+             * @description Chosen for the next term, such as a downgrade
+             * @enum {string}
+             */
             nextPlan?: "BASIC" | "PRO" | "ELITE" | "ELITE_PLUS";
             /** @enum {string} */
             cycle: "MONTHLY" | "ANNUAL";
             /** @enum {string} */
+            nextCycle?: "MONTHLY" | "ANNUAL";
+            /** @enum {string} */
             status: "TRIAL" | "ACTIVE" | "GRACE" | "EXPIRED" | "CANCELLED";
+            /** @description Open branches, each charged the plan price */
             branchCount: number;
+            /** @description What the next term costs with tax, at the next plan and cycle */
             renewalTotal: components["schemas"]["Paise"];
             /** Format: date-time */
+            periodStart: string;
+            /**
+             * Format: date-time
+             * @description When the current term, or the trial, ends
+             */
             periodEnd: string;
             /** Format: date-time */
             graceUntil?: string;
+            /** @description Always false for now: renewals are paid from their invoice. */
             autoRenew: boolean;
+            /** @description False until the platform has a Razorpay account set up; invoices are then paid by bank transfer. */
+            canPayOnline: boolean;
+            openInvoices: components["schemas"]["PlatformInvoice"][];
         };
         SubscriptionChange: {
             /** @enum {string} */
             plan?: "BASIC" | "PRO" | "ELITE" | "ELITE_PLUS";
             /** @enum {string} */
             cycle?: "MONTHLY" | "ANNUAL";
+            /** @description Only false is accepted for now. */
             autoRenew?: boolean;
+            promotionCode?: string;
         };
         SubscriptionQuote: {
-            chargeNow: components["schemas"]["Paise"];
+            /**
+             * @description Upgrades start once paid; downgrades and a change to monthly wait for the renewal
+             * @enum {string}
+             */
+            when: "NOW" | "AT_RENEWAL";
+            /** @enum {string} */
+            plan: "BASIC" | "PRO" | "ELITE" | "ELITE_PLUS";
+            /** @enum {string} */
+            cycle: "MONTHLY" | "ANNUAL";
+            subtotal: components["schemas"]["Paise"];
+            /** @description The unused part of the current term, by the day */
             credit: components["schemas"]["Paise"];
+            discount: components["schemas"]["Paise"];
+            /** @description 18% GST */
             tax: components["schemas"]["Paise"];
+            chargeNow: components["schemas"]["Paise"];
+            /** @description The following term, with tax */
             nextRenewal: components["schemas"]["Paise"];
             /** Format: date-time */
             effectiveAt: string;
+            explanation: string;
         };
         Supplier: {
             /** Format: uuid */
@@ -4199,6 +4490,76 @@ export interface components {
             wastedValue: components["schemas"]["Paise"];
             receivedValue: components["schemas"]["Paise"];
             stockValue: components["schemas"]["Paise"];
+        };
+        CheckoutStart: {
+            /** Format: uuid */
+            invoiceId: string;
+        };
+        CheckoutResult: {
+            providerOrderId: string;
+            providerPaymentId: string;
+            /** @description Razorpay Checkout's signature of the order and payment */
+            signature: string;
+        };
+        PlanPrice: {
+            /** @enum {string} */
+            cycle: "MONTHLY" | "ANNUAL";
+            perBranch: components["schemas"]["Paise"];
+            /** Format: date */
+            validFrom: string;
+        };
+        PlanUpdate: {
+            /** @description Every feature code the plan includes from now */
+            features: string[];
+            monthlyPerBranch?: components["schemas"]["Paise"];
+            annualPerBranch?: components["schemas"]["Paise"];
+            /**
+             * Format: date
+             * @description When new prices start: today or later. Old invoices keep the old price.
+             */
+            validFrom?: string;
+            reason?: string;
+        };
+        SubscriptionOverride: {
+            /** @enum {string} */
+            plan?: "BASIC" | "PRO" | "ELITE" | "ELITE_PLUS";
+            /** @enum {string} */
+            cycle?: "MONTHLY" | "ANNUAL";
+            /**
+             * Format: date-time
+             * @description Extends a trial or a term
+             */
+            periodEnd?: string;
+            /**
+             * @description ACTIVE lifts a grace period or expiry
+             * @enum {string}
+             */
+            status?: "ACTIVE" | "EXPIRED";
+            reason: string;
+        };
+        InvoicePaid: {
+            /** @description Such as the bank transfer reference */
+            note: string;
+        };
+        VoidInput: {
+            reason: string;
+        };
+        SettlementLine: {
+            /** @description Razorpay's payment or refund ID */
+            entityId: string;
+            /** @enum {string} */
+            kind: "payment" | "refund" | "adjustment" | "transfer";
+            amount: components["schemas"]["Paise"];
+            fee: components["schemas"]["Paise"];
+            tax: components["schemas"]["Paise"];
+            /** Format: uuid */
+            paymentId?: string;
+            billLabel?: string;
+            problem?: string;
+        };
+        SettlementCheck: {
+            settlements: number;
+            problems: number;
         };
     };
     responses: {
@@ -5936,7 +6297,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckoutStart"];
+            };
+        };
         responses: {
             /** @description Success */
             200: {
@@ -5948,6 +6313,42 @@ export interface operations {
                         success: boolean;
                         message: string;
                         data: components["schemas"]["CheckoutSession"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            409: components["responses"]["E409"];
+            422: components["responses"]["E422"];
+        };
+    };
+    verifySubscriptionPayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckoutResult"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["Subscription"];
                         /** Format: date-time */
                         timestamp: string;
                         correlationId: string;
@@ -5994,6 +6395,31 @@ export interface operations {
             400: components["responses"]["E400"];
             401: components["responses"]["E401"];
             403: components["responses"]["E403"];
+        };
+    };
+    platformInvoicePdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The PDF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
         };
     };
     listCategories: {
@@ -7492,6 +7918,8 @@ export interface operations {
     listPayments: {
         parameters: {
             query?: {
+                billId?: string;
+                status?: "PENDING" | "CAPTURED" | "FAILED";
                 cursor?: components["parameters"]["Cursor"];
                 limit?: components["parameters"]["Limit"];
                 branchId?: components["parameters"]["BranchId"];
@@ -7524,6 +7952,42 @@ export interface operations {
             401: components["responses"]["E401"];
             402: components["responses"]["E402"];
             403: components["responses"]["E403"];
+        };
+    };
+    cancelPayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["Payment"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            409: components["responses"]["E409"];
+            422: components["responses"]["E422"];
         };
     };
     refundPayment: {
@@ -7605,6 +8069,76 @@ export interface operations {
             403: components["responses"]["E403"];
         };
     };
+    getSettlement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["Settlement"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            409: components["responses"]["E409"];
+            422: components["responses"]["E422"];
+        };
+    };
+    refreshSettlements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["SettlementCheck"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            409: components["responses"]["E409"];
+            422: components["responses"]["E422"];
+        };
+    };
     getGateway: {
         parameters: {
             query?: never;
@@ -7671,6 +8205,77 @@ export interface operations {
             403: components["responses"]["E403"];
             409: components["responses"]["E409"];
             422: components["responses"]["E422"];
+        };
+    };
+    disconnectGateway: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["GatewayAccount"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            409: components["responses"]["E409"];
+            422: components["responses"]["E422"];
+        };
+    };
+    listShifts: {
+        parameters: {
+            query?: {
+                branchId?: components["parameters"]["BranchId"];
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["Shift"][];
+                        /** @description Absent or null on the last page. */
+                        nextCursor?: string | null;
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
         };
     };
     openShift: {
@@ -9611,6 +10216,8 @@ export interface operations {
     adminInvoices: {
         parameters: {
             query?: {
+                status?: "OPEN" | "PAID" | "VOID";
+                restaurantId?: string;
                 cursor?: components["parameters"]["Cursor"];
                 limit?: components["parameters"]["Limit"];
             };
@@ -9643,6 +10250,181 @@ export interface operations {
             403: components["responses"]["E403"];
         };
     };
+    adminRecordInvoicePayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvoicePaid"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["PlatformInvoice"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            409: components["responses"]["E409"];
+            422: components["responses"]["E422"];
+        };
+    };
+    adminVoidInvoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoidInput"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["PlatformInvoice"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            409: components["responses"]["E409"];
+            422: components["responses"]["E422"];
+        };
+    };
+    adminInvoicePdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The PDF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+        };
+    };
+    adminSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["Subscription"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+        };
+    };
+    adminOverrideSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubscriptionOverride"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["Subscription"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            409: components["responses"]["E409"];
+            422: components["responses"]["E422"];
+        };
+    };
     adminUpdatePlan: {
         parameters: {
             query?: never;
@@ -9654,7 +10436,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Plan"];
+                "application/json": components["schemas"]["PlanUpdate"];
             };
         };
         responses: {
@@ -9891,6 +10673,36 @@ export interface operations {
             404: components["responses"]["E404"];
             409: components["responses"]["E409"];
             422: components["responses"]["E422"];
+        };
+    };
+    adminPromotions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["Promotion"][];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
         };
     };
     adminCreatePromotion: {

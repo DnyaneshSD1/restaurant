@@ -33,6 +33,11 @@ public class Infrastructure implements ApplicationContextInitializer<Configurabl
     @Override
     public void initialize(ConfigurableApplicationContext context) {
         TestPropertyValues.of(PLACES).and("OWNER_PASSWORD=owner", "APP_PASSWORD=app", "RELAY_PASSWORD=relay", "ADMIN_PASSWORD=admin",
-                "JWT_SECRET=test-only-signing-key-0123456789abcdef", "DATA_KEY=test-only-data-key-0123456789abcdefgh").applyTo(context);
+                "JWT_SECRET=test-only-signing-key-0123456789abcdef", "DATA_KEY=test-only-data-key-0123456789abcdefgh",
+                // Razorpay is the fake one in this JVM. The platform has its own account, a partner application and a GSTIN.
+                "RAZORPAY_API_BASE=" + FakeRazorpay.get().url(), "RAZORPAY_AUTH_BASE=" + FakeRazorpay.get().url(), "RAZORPAY_KEY_ID=rzp_test_platform",
+                "RAZORPAY_KEY_SECRET=platform-key-secret", "RAZORPAY_WEBHOOK_SECRET=platform-webhook-secret", "RAZORPAY_OAUTH_CLIENT_ID=partner-client",
+                "RAZORPAY_OAUTH_CLIENT_SECRET=partner-secret", "PLATFORM_GSTIN=29AAACR5055K1Z5", "PLATFORM_LEGAL_NAME=Restaurant Platform Private Limited",
+                "PLATFORM_ADDRESS=1 Residency Road, Bengaluru").applyTo(context);
     }
 }

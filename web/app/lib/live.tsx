@@ -12,7 +12,7 @@ const LiveContext = createContext<Live>({ connected: false, listen: () => () => 
 /** Which cached lists each kind of message makes stale. */
 const stale: Record<LiveMessage['type'], string[][]> = {
   order: [['orders'], ['kitchen'], ['tables'], ['bills'], ['dashboard']],
-  bill: [['bills'], ['orders'], ['tables'], ['dashboard']],
+  bill: [['bills'], ['orders'], ['tables'], ['dashboard'], ['payments'], ['shifts']],
   notice: [['notifications']],
 };
 

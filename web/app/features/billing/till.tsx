@@ -6,7 +6,9 @@ import { Button, Choice, Dialog, Field, Notice, PageTitle } from '~/components/u
 import { api, ApiError, body, unwrap, type Schemas } from '~/lib/api';
 import { formatMoney, formatTime, toPaise, when } from '~/lib/format';
 import { usePollWhenOffline } from '~/lib/live';
+import { useFeature } from '~/lib/plan';
 import { useCan } from '~/lib/session';
+import { methodWords, PaymentRow } from '../payments/payments';
 import { place, statusWords, useBranches } from '../restaurant/shared';
 
 type Bill = Schemas['Bill'];
@@ -114,7 +116,8 @@ function BillPanel({ id, onGone, onOpen }: { id: string; onGone: () => void; onO
   const can = useCan();
   const queries = useQueryClient();
   const q = useQuery({ queryKey: ['bills', 'one', id], queryFn: () => unwrap(api.GET('/bills/{id}', { params: { path: { id } } })) });
-  const [dialog, setDialog] = useState<'discount' | 'split' | 'settle' | 'cancel' | null>(null);
+  const [dialog, setDialog] = useState<'discount' | 'split' | 'settle' | 'cancel' | 'pay' | null>(null);
+  const online = useFeature('payments.online');
   const refresh = () => Promise.all([queries.invalidateQueries({ queryKey: ['bills'] }), queries.invalidateQueries({ queryKey: ['orders'] }), queries.invalidateQueries({ queryKey: ['tables'] })]);
   return (
     <section aria-label="Bill" className="rounded-card border border-line bg-surface p-5 xl:sticky xl:top-6">
@@ -126,18 +129,21 @@ function BillPanel({ id, onGone, onOpen }: { id: string; onGone: () => void; onO
             {b.creditNoteNumber && `. Credit note ${b.creditNoteNumber}`}
           </p>
           <BillLines bill={b} />
+          {can('payment.view') && !online.loading && online.included && <BillPayments bill={b} />}
           <div className="mt-5 flex flex-wrap gap-2">
-            {b.status === 'OPEN' && can('bill.close') && <Button onClick={() => setDialog('settle')}>Mark as paid</Button>}
-            {b.status === 'OPEN' && can('bill.discount') && <Button look="secondary" onClick={() => setDialog('discount')}>Discount</Button>}
-            {b.status === 'OPEN' && can('bill.create') && <Button look="secondary" onClick={() => setDialog('split')}>Split</Button>}
+            {b.status === 'OPEN' && online.included && can('payment.collect') && b.due > 0 && <Button onClick={() => setDialog('pay')}>Take payment</Button>}
+            {b.status === 'OPEN' && !online.loading && !online.included && can('bill.close') && <Button onClick={() => setDialog('settle')}>Mark as paid</Button>}
+            {b.status === 'OPEN' && can('bill.discount') && !b.paid && !b.pending && <Button look="secondary" onClick={() => setDialog('discount')}>Discount</Button>}
+            {b.status === 'OPEN' && can('bill.create') && !b.paid && !b.pending && <Button look="secondary" onClick={() => setDialog('split')}>Split</Button>}
             {b.status !== 'CANCELLED' && <a href={`/api/v1/bills/${b.id}/receipt.pdf`} target="_blank" rel="noreferrer" className="inline-flex min-h-12 items-center rounded-control border border-line px-5 font-semibold">{b.status === 'SETTLED' ? 'Print receipt' : 'Print bill'}</a>}
             {b.status !== 'CANCELLED' && can('bill.cancel') && <Button look="secondary" onClick={() => setDialog('cancel')}>{b.status === 'SETTLED' ? 'Cancel and credit' : 'Cancel bill'}</Button>}
           </div>
           {dialog === 'settle' && <Settle bill={b} onClose={() => setDialog(null)} onDone={() => { setDialog(null); void refresh(); }} />}
+          {dialog === 'pay' && <TakePayment bill={b} onClose={() => { setDialog(null); void refresh(); }} />}
           {dialog === 'discount' && <DiscountDialog bill={b} onClose={() => setDialog(null)} onDone={() => { setDialog(null); void refresh(); }} />}
           {dialog === 'split' && <SplitDialog bill={b} onClose={() => setDialog(null)} onDone={(parts) => { setDialog(null); void refresh(); if (parts[0]) onOpen(parts[0].id); }} />}
           {dialog === 'cancel' && <ReasonDialog title={`Cancel the bill for ${b.label}?`} danger label="Cancel bill"
-            text={b.status === 'SETTLED' ? `A credit note for ${formatMoney(b.total)} is issued against ${b.invoiceNumber}, and the orders are owed again. Return any money outside the app.` : 'The orders go back to waiting for a bill.'}
+            text={b.status === 'SETTLED' ? (online.included ? `If it was paid through the till, refund its payments instead; each refund gets a credit note. Otherwise a credit note for ${formatMoney(b.total)} is issued against ${b.invoiceNumber}.` : `A credit note for ${formatMoney(b.total)} is issued against ${b.invoiceNumber}, and the orders are owed again. Return any money outside the app.`) : b.paid || b.pending ? 'Refund the payments and cancel any waiting link first.' : 'The orders go back to waiting for a bill.'}
             act={(reason) => unwrap(api.POST('/bills/{id}/cancel', { params: { path: { id: b.id } }, body: { reason, version: b.version } }))}
             onClose={() => setDialog(null)} onDone={() => { setDialog(null); void refresh(); if (b.status === 'OPEN') onGone(); }} />}
         </>
@@ -156,6 +162,11 @@ export function BillLines({ bill: b }: { bill: Bill }) {
       <dl className="mt-3 space-y-1 border-t border-line pt-3">
         {rows.map(([label, value]) => <div key={label} className="flex justify-between"><dt>{label}</dt><dd>{value < 0 ? `−${formatMoney(-value)}` : formatMoney(value)}</dd></div>)}
         <div className="flex justify-between border-t border-line pt-2 text-xl font-bold"><dt>Total</dt><dd>{formatMoney(b.total)}</dd></div>
+        {b.status === 'OPEN' && (b.paid ?? 0) + (b.pending ?? 0) > 0 && <>
+          {!!b.paid && <div className="flex justify-between"><dt>Paid so far</dt><dd>{formatMoney(b.paid)}</dd></div>}
+          {!!b.pending && <div className="flex justify-between"><dt>Waiting for a payment link</dt><dd>{formatMoney(b.pending)}</dd></div>}
+          <div className="flex justify-between font-bold"><dt>Left to pay</dt><dd>{formatMoney(b.due)}</dd></div>
+        </>}
       </dl>
     </div>
   );
@@ -247,3 +258,96 @@ function SplitDialog({ bill: b, onClose, onDone }: { bill: Bill; onClose: () => 
     </Dialog>
   );
 }
+
+/** The payments taken on a bill, with any link still waiting for the guest. */
+function BillPayments({ bill: b }: { bill: Bill }) {
+  const queries = useQueryClient();
+  const can = useCan();
+  const q = useQuery({ queryKey: ['payments', 'bill', b.id], queryFn: () => unwrap(api.GET('/payments', { params: { query: { billId: b.id, limit: 20 } } })) });
+  const cancel = useMutation({
+    mutationFn: (id: string) => unwrap(api.POST('/payments/{id}/cancel', { params: { path: { id } } })),
+    onSettled: () => Promise.all([queries.invalidateQueries({ queryKey: ['payments'] }), queries.invalidateQueries({ queryKey: ['bills'] })]),
+  });
+  const rows = q.data ?? [];
+  if (rows.length === 0) return null;
+  return (
+    <section aria-label="Payments on this bill" className="mt-4 border-t border-line pt-3">
+      <h3 className="font-bold">Payments</h3>
+      <ul className="divide-y divide-line">
+        {rows.map((p) => (
+          <li key={p.id}>
+            {p.status === 'PENDING' ? (
+              <div className="space-y-2 py-2">
+                <p><strong>Payment link, {formatMoney(p.amount)}</strong>: waiting for the guest</p>
+                {p.linkUrl && <p className="flex flex-wrap items-center gap-2"><a href={p.linkUrl} target="_blank" rel="noreferrer" className="break-all underline">{p.linkUrl}</a>
+                  <Button look="secondary" onClick={() => void navigator.clipboard?.writeText(p.linkUrl!)}>Copy link</Button></p>}
+                {can('payment.collect') && <Button look="secondary" busy={cancel.isPending} onClick={() => cancel.mutate(p.id)}>Cancel link</Button>}
+                {cancel.isError && <Notice tone="error">{cancel.error.message}</Notice>}
+              </div>
+            ) : <PaymentRow payment={p} compact />}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+const counter = ['CASH', 'UPI', 'DEBIT_CARD', 'CREDIT_CARD', 'NET_BANKING', 'WALLET'] as const;
+
+function TakePayment({ bill: b, onClose }: { bill: Bill; onClose: () => void }) {
+  const queries = useQueryClient();
+  const [method, setMethod] = useState<(typeof counter)[number] | 'PAYMENT_LINK'>('CASH');
+  // What was left when this payment began; the bill refreshes under the dialog as payments land.
+  const [left, setLeft] = useState(b.due);
+  const [value, setValue] = useState(toRupeesString(b.due));
+  const [phone, setPhone] = useState('');
+  // One key per attempt, kept across retries of the same tap.
+  const [key, setKey] = useState(newKey);
+  const amount = toPaise(value);
+  const digits = phone.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
+  const phoneOk = digits === '' || /^[6-9]\d{9}$/.test(digits);
+  const valid = amount !== null && amount > 0 && amount <= left && (method !== 'PAYMENT_LINK' || phoneOk);
+  const go = useMutation({
+    mutationFn: () => unwrap(api.POST('/bills/{id}/payments', { params: { path: { id: b.id }, header: { 'Idempotency-Key': key } },
+      body: { method, amount: amount!, ...(method === 'PAYMENT_LINK' && digits ? { guestPhone: `+91${digits}` } : {}) } })),
+    onSuccess: () => Promise.all([queries.invalidateQueries({ queryKey: ['bills'] }), queries.invalidateQueries({ queryKey: ['payments'] }), queries.invalidateQueries({ queryKey: ['shifts'] })]),
+  });
+  const done = go.data;
+  return (
+    <Dialog title={`Payment for ${b.label}`} onClose={onClose}>
+      {done ? (
+        <>
+          {done.status === 'PENDING' ? (
+            <>
+              <Notice tone="success">Payment link ready for {formatMoney(done.amount)}.{digits ? ' Razorpay is texting it to the guest.' : ''} The bill settles when Razorpay confirms the payment.</Notice>
+              {done.linkUrl && <p className="break-all"><a className="underline" href={done.linkUrl} target="_blank" rel="noreferrer">{done.linkUrl}</a></p>}
+            </>
+          ) : <Notice tone="success">{methodWords[done.method]} payment of {formatMoney(done.amount)} taken.{amount === left ? ' The bill is paid.' : ''}</Notice>}
+          <div className="flex gap-3">
+            <Button onClick={onClose}>Done</Button>
+            {done.status === 'CAPTURED' && amount! < left && <Button look="secondary" onClick={() => { const rest = left - amount!; go.reset(); setKey(newKey()); setLeft(rest); setValue(toRupeesString(rest)); }}>Take the rest</Button>}
+          </div>
+        </>
+      ) : (
+        <>
+          <Choice label="How it is paid" value={method} onChange={(e) => setMethod(e.target.value as typeof method)}>
+            <option value="CASH">Cash, into the register</option>
+            <option value="UPI">UPI to the restaurant's own code</option>
+            <option value="DEBIT_CARD">Debit card on the card machine</option>
+            <option value="CREDIT_CARD">Credit card on the card machine</option>
+            <option value="PAYMENT_LINK">Payment link through Razorpay</option>
+          </Choice>
+          <Field label="Rupees" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)}
+            hint={`${formatMoney(left)} is left to pay. Take part now and the rest later if guests pay separately.`}
+            error={value && (amount === null || amount <= 0 || amount > left) ? `Enter up to ${formatMoney(left)}.` : undefined} />
+          {method === 'PAYMENT_LINK' && <Field label="Guest's mobile number" hint="Optional. Razorpay texts the link to it." inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} error={phoneOk ? undefined : 'Enter a 10-digit Indian mobile number.'} />}
+          {method !== 'PAYMENT_LINK' && method !== 'CASH' && <p className="text-sm text-ink-soft">Take it on your own machine or UPI code first, then record it here.</p>}
+          {go.isError && <Notice tone="error">{go.error.message}</Notice>}
+          <div className="flex gap-3"><Button busy={go.isPending} disabled={!valid} onClick={() => go.mutate()}>{method === 'PAYMENT_LINK' ? 'Make payment link' : 'Record payment'}</Button><Button look="secondary" onClick={onClose}>Cancel</Button></div>
+        </>
+      )}
+    </Dialog>
+  );
+}
+
+const toRupeesString = (paise: number) => (paise % 100 === 0 ? String(paise / 100) : (paise / 100).toFixed(2));

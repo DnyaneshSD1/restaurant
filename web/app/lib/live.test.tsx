@@ -40,7 +40,7 @@ test('connects with a one-time ticket and marks the right lists stale for each m
   expect(screen.getByText('connected')).toBeTruthy();
   stale.mockClear();
   act(() => FakeSocket.all[0]!.onmessage!({ data: JSON.stringify({ type: 'bill', event: 'BillSettled', billId: 'b' }) }));
-  expect(stale.mock.calls.map(([f]) => f?.queryKey)).toEqual([['bills'], ['orders'], ['tables'], ['dashboard']]);
+  expect(stale.mock.calls.map(([f]) => f?.queryKey)).toEqual([['bills'], ['orders'], ['tables'], ['dashboard'], ['payments'], ['shifts']]);
   act(() => FakeSocket.all[0]!.onmessage!({ data: 'not json' }));
   expect(seen).toEqual(['bill:BillSettled']);
 });

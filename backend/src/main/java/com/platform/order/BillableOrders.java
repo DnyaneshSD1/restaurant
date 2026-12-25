@@ -85,8 +85,13 @@ public class BillableOrders {
      * Orders still cooking finish in the usual way.
      */
     public void paid(UUID tenantId, Collection<UUID> paidInFull) {
+        paid(tenantId, paidInFull, "SETTLED_OFFLINE");
+    }
+
+    /** {@code how}: SETTLED_OFFLINE when marked paid outside the app, PAID when payments were recorded here. */
+    public void paid(UUID tenantId, Collection<UUID> paidInFull, String how) {
         for (UUID id : paidInFull) {
-            jdbc.sql("UPDATE orders SET payment_status = 'SETTLED_OFFLINE', updated_at = now() WHERE tenant_id = current_tenant() AND id = ?").param(id).update();
+            jdbc.sql("UPDATE orders SET payment_status = ?, updated_at = now() WHERE tenant_id = current_tenant() AND id = ?").param(how).param(id).update();
             record Now(UUID branchId, String status, String fulfilment) {}
             Now now = jdbc.sql("SELECT branch_id, status, fulfilment FROM orders WHERE tenant_id = current_tenant() AND id = ? FOR UPDATE").param(id).query(Now.class).single();
             // Served at the table or the counter, or already handed over at the door.
@@ -101,6 +106,12 @@ public class BillableOrders {
     public long fees(Collection<UUID> orderIds) {
         return jdbc.sql("SELECT coalesce(sum(delivery_paise), 0) FROM orders WHERE tenant_id = current_tenant() AND id = ANY(?::uuid[])")
                 .param(orderIds.stream().map(UUID::toString).toArray(String[]::new)).query(Long.class).single();
+    }
+
+    /** After a refund: the orders show whether all of it came back. Their status, such as COMPLETED, stays. */
+    public void refunded(Collection<UUID> orderIds, boolean all) {
+        jdbc.sql("UPDATE orders SET payment_status = ?, updated_at = now() WHERE tenant_id = current_tenant() AND id = ANY(?::uuid[])")
+                .param(all ? "REFUNDED" : "PARTIALLY_REFUNDED").param(orderIds.stream().map(UUID::toString).toArray(String[]::new)).update();
     }
 
     /** After a paid bill is cancelled, its orders are owed again. */

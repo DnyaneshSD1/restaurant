@@ -4,6 +4,7 @@ import '../../core/api/api_client.dart';
 import '../../core/live/live_updates.dart';
 import '../../core/session/session.dart';
 import '../../core/theme/tokens.dart';
+import 'bills_screen.dart';
 import 'deliveries_screen.dart';
 import 'kitchen_screen.dart';
 import 'live.dart';
@@ -15,17 +16,36 @@ import 'take_order_screen.dart';
 
 /// What this person may do here, and where. The server checks every action again.
 class Job {
-  Job(this.api, Json me, this.branches) : _permissions = (me['permissions']! as List<Object?>).cast<String>().toSet();
+  Job(this.api, Json me, this.branches, [Json? plan])
+    : _permissions = (me['permissions']! as List<Object?>).cast<String>().toSet(),
+      subscription = plan?['subscriptionStatus'] as String?,
+      _features = {
+        for (final f in ((plan?['features'] as List<Object?>?) ?? const []).cast<Json>())
+          if (f['included'] == true) f['feature']! as String,
+      };
 
   final ApiClient api;
   final List<Branch> branches;
   final Set<String> _permissions;
+  final Set<String> _features;
+
+  /// TRIAL, ACTIVE, GRACE or EXPIRED; null if it could not be read.
+  final String? subscription;
 
   bool can(String permission) => _permissions.contains(permission);
 
+  /// Whether the plan includes a feature. Screens use it to choose what to show; the server decides.
+  bool includes(String feature) => _features.contains(feature);
+
   static Future<Job> load(ApiClient api) async {
     final [me, branches] = await Future.wait([api.get('/me'), api.get('/branches')]);
-    return Job(api, me! as Json, (branches! as List<Object?>).cast<Json>().map(Branch.from).where((b) => b.open).toList());
+    Json? plan;
+    try {
+      plan = await api.get('/me/entitlements') as Json?;
+    } on Object {
+      plan = null; // the screens still work; plan-only tabs stay hidden
+    }
+    return Job(api, me! as Json, (branches! as List<Object?>).cast<Json>().map(Branch.from).where((b) => b.open).toList(), plan);
   }
 }
 
@@ -122,6 +142,8 @@ class _WorkState extends State<_Work> with WidgetsBindingObserver {
       if (_job.can('table.view')) (icon: Icons.table_restaurant_outlined, label: 'Tables', body: _tables()),
       if (_job.can('kitchen.view')) (icon: Icons.soup_kitchen_outlined, label: 'Kitchen', body: KitchenScreen(key: ValueKey('kitchen-${_branch.id}'), job: _job, branchId: _branch.id)),
       if (_job.can('order.view')) (icon: Icons.receipt_long_outlined, label: 'Orders', body: OrderList(key: ValueKey(_branch.id), job: _job, branchId: _branch.id)),
+      if (_job.can('bill.view') && _job.can('payment.collect') && _job.includes('payments.online'))
+        (icon: Icons.payments_outlined, label: 'Bills', body: BillsScreen(key: ValueKey('bills-${_branch.id}'), job: _job, branchId: _branch.id)),
       if (_job.can('inventory.view')) (icon: Icons.inventory_2_outlined, label: 'Stock', body: StockScreen(key: ValueKey('stock-${_branch.id}'), job: _job, branchId: _branch.id)),
       if (_job.can('menu.view')) (icon: Icons.search, label: 'Menu', body: MenuSearch(key: ValueKey('menu-${_branch.id}'), job: _job, branchId: _branch.id)),
     ];
@@ -148,7 +170,12 @@ class _WorkState extends State<_Work> with WidgetsBindingObserver {
                   ),
                 ),
         ),
-        body: tabs.isEmpty ? const Center(child: Text('You have no work screens yet. Ask your manager.')) : tabs[_tab].body,
+        body: Column(
+          children: [
+            if (_job.subscription == 'GRACE' || _job.subscription == 'EXPIRED') SubscriptionBanner(status: _job.subscription!, owner: _job.can('subscription.manage')),
+            Expanded(child: tabs.isEmpty ? const Center(child: Text('You have no work screens yet. Ask your manager.')) : tabs[_tab].body),
+          ],
+        ),
         bottomNavigationBar: tabs.length < 2
             ? null
             : NavigationBar(
@@ -156,7 +183,7 @@ class _WorkState extends State<_Work> with WidgetsBindingObserver {
                 onDestinationSelected: (i) => setState(() => _tab = i),
                 destinations: [for (final t in tabs) NavigationDestination(icon: Icon(t.icon), label: t.label)],
               ),
-        floatingActionButton: _job.can('order.create') && tabs.isNotEmpty && !{'Menu', 'Kitchen', 'Stock', 'Deliveries'}.contains(tabs[_tab].label)
+        floatingActionButton: _job.can('order.create') && tabs.isNotEmpty && !{'Menu', 'Kitchen', 'Stock', 'Deliveries', 'Bills'}.contains(tabs[_tab].label)
             ? FloatingActionButton.extended(onPressed: () => _takeOrder(null), label: const Text('Takeaway order'), icon: const Icon(Icons.add))
             : null,
       ),
@@ -330,6 +357,32 @@ class _TableTile extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Everyone sees when the subscription is unpaid or has ended. Paying happens on the website.
+class SubscriptionBanner extends StatelessWidget {
+  const SubscriptionBanner({super.key, required this.status, required this.owner});
+
+  final String status;
+  final bool owner;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        width: double.infinity,
+        color: scheme.errorContainer,
+        padding: const EdgeInsets.all(Tokens.spaceMd),
+        child: Text(
+          '${status == 'GRACE' ? 'The subscription renewal is unpaid. New orders will stop soon.' : 'The subscription has ended. New orders have stopped; open orders and bills can still be finished.'} '
+          '${owner ? 'Pay the open invoice on the website, under Subscription.' : 'The owner can renew it.'}',
+          style: TextStyle(color: scheme.onErrorContainer, fontWeight: FontWeight.w600),
         ),
       ),
     );
