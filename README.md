@@ -1,6 +1,6 @@
 # Restaurant platform
 
-Multi-tenant ordering, kitchen, billing and stock for restaurants in India. Phase 6 of 10: subscriptions and payments, on top of stock, purchasing, delivery, the kitchen display, waiter floor, billing, live updates, menu, tables, QR codes and orders.
+Multi-tenant ordering, kitchen, billing and stock for restaurants in India. Phase 7 of 10: the customer experience (restaurant pages, ordering, tracking, reviews and the customer app), on top of subscriptions and payments, stock, purchasing, delivery, the kitchen display, waiter floor, billing, live updates, menu, tables, QR codes and orders.
 
 | Folder | What it holds |
 |---|---|

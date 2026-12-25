@@ -1,6 +1,6 @@
 # Project status
 
-Updated 24 December 2026. A feature is complete only when its backend, frontend, validation, authorization and tests exist.
+Updated 25 December 2026. A feature is complete only when its backend, frontend, validation, authorization and tests exist.
 
 | Phase | State |
 |---|---|
@@ -9,10 +9,39 @@ Updated 24 December 2026. A feature is complete only when its backend, frontend,
 | 3. Core restaurant operations | Complete |
 | 4. Kitchen, waiter, billing and live updates | Complete |
 | 5. Inventory, purchasing and delivery | Complete |
-| 6. Subscriptions and payments | Built and tested. Closes when CI passes |
-| 7. Customer experience | Next |
+| 6. Subscriptions and payments | Complete |
+| 7. Customer experience | Built and tested. Closes when CI passes and the apps are in the stores |
+| 8. Third-party integrations | Next |
 
-Phase 6's exit test was "replayed and out-of-order webhooks change nothing; renewal, failure and proration pass". It runs in the backend tests against a Razorpay stand-in (`subscription/BillingTest`, `payment/PaymentTest`), because the browser journeys have no Razorpay account. The browser journey `payments.spec.ts` covers the rest: moving to Elite, split payments, a refund from the register, and closing it.
+Phase 7's exit test is "the customer app is in both stores; QR scan to placed order takes under a minute". The second half runs in the browser journey `customer.spec.ts`, which times a new guest from opening the table code to a placed order, including the code sent to their phone: about 5 to 9 seconds here, and the test fails above a minute. The first half needs Apple and Google developer accounts and signing keys, which only the business can create (see "Needed from outside"). The apps are built and tested, and the store configuration is in place, but they have not been submitted.
+
+## Phase 7
+
+| Feature | Backend | Web | Apps |
+|---|---|---|---|
+| A restaurant's own page: branches, menu, rating and reviews, rendered on the server | Done | Done | Done |
+| Ordering from the restaurant's link: pick-up, or delivery where the plan and a zone allow | Done | Done | Done |
+| Ordering from the table code, phone verified before the menu | Done (Phase 3) | Done | Done: camera scan, or the code typed |
+| Saved addresses, used at checkout | Done | Done | Done |
+| Following an order: steps, expected time, rider, what is paid | Done | Done, live | Done, live |
+| Cancelling while the restaurant has not confirmed | Done | Done | Done |
+| Paying online, on Elite, into the restaurant's Razorpay | Done | Done | Opens Razorpay's page |
+| Receipt for a settled bill | Done | Done | On the website |
+| Order history across restaurants | Done | Done | Done |
+| Reviews of finished orders, shown on the restaurant's page | Done | Done | Done |
+| Discovery: search by name, cuisine, city, distance | Done, switched off | Done, switched off | Not planned until it is on |
+| Links that open the customer app | Configured | Published once store details are set | Configured |
+
+Decisions in this phase:
+
+- **Online payment uses Razorpay's hosted page** (a payment link on the restaurant's account) rather than Checkout in the page. It reuses the path already proved for staff links: one signed event settles it, and no key of the restaurant's is needed in the browser. The customer comes back to the order page, which shows paid only once Razorpay's event arrives.
+- **A customer paying online opens the bill themselves.** If staff have not billed the order, the system opens a bill for it, with no member as its author. If staff are already billing it together with other orders, the customer is told to pay at the counter.
+- **Table orders are paid at the counter or by a staff link**, because a table's bill usually covers several orders and people.
+- **A restaurant's page is public; the phone is asked for at checkout.** Table codes still ask first (decision 6).
+- **Every portal page name is reserved as a slug**, so a restaurant's page can never be hidden by one. A restaurant already holding such a slug would get "-restaurant" added; none should exist yet.
+- **Public pages are cached by shared caches only**, for a minute; browsers check each time.
+- **The customer app opens Razorpay in the browser**, with no payment library inside the app.
+- **Reviews cannot be edited or deleted by the restaurant.** Hiding one (status HIDDEN) is possible in the database and removes it from the page and the rating; there is no screen for it yet.
 
 ## Phase 6
 
@@ -35,7 +64,7 @@ Phase 6's exit test was "replayed and out-of-order webhooks change nothing; rene
 | Transaction history | Done | Done | Not planned |
 | The cash register: open, count and close | Done | Done | Not planned |
 | Reconciliation with Razorpay's settlements, line by line | Done | Done | Not planned |
-| Customers paying online themselves | Ready in the API | Phase 7 | Phase 7 |
+| Customers paying online themselves | Done in Phase 7 | Done in Phase 7 | Done in Phase 7 |
 
 Decisions in this phase:
 
@@ -75,7 +104,7 @@ Decisions in this phase:
 - **Zones are by PIN code.** Zones by distance need the guest's map position, which comes with the customer app in Phase 7.
 - **Batches are not drawn down one by one.** A batch is listed near its date while the branch still holds some of that ingredient.
 - **Managers may mark deliveries picked up and delivered**, for outside services moved by hand (V14 adds this to the Manager role).
-- **Customers cannot order delivery yet**; that comes with the customer app in Phase 7.
+- Customers order delivery from Phase 7.
 
 ## Phase 4
 
@@ -110,11 +139,11 @@ Decisions in this phase:
 
 | Where | Count | What |
 |---|---|---|
-| Database | 117 | Isolation, order rules, money, stock ledger and cost, purchasing, transfers, delivery, bills, invoices, payments and links, refunds, the register, subscription invoices, Razorpay tokens, message queue |
-| Backend | 211 | Over HTTP with real PostgreSQL and Redis; the live path with an in-process Kafka and a real WebSocket; Razorpay through a stand-in server |
-| Web | 133 | Screens, the live connection and the client |
-| Browser, end to end | 10 journeys at 2 sizes | Real website, API, Kafka and WebSocket, with accessibility checks |
-| Mobile | 69 | Client, session, sign-in, work, kitchen, deliveries, stock, bills and live screens |
+| Database | 132 | Isolation, order rules, money, stock ledger and cost, purchasing, transfers, delivery, bills, invoices, payments and links, refunds, the register, subscription invoices, Razorpay tokens, message queue, saved addresses, order history, reviews, reserved slugs |
+| Backend | 218 | Over HTTP with real PostgreSQL and Redis; the live path with an in-process Kafka and a real WebSocket; Razorpay through a stand-in server |
+| Web | 149 | Screens, the live connection, the client, server reads and app-link files |
+| Browser, end to end | 12 journeys at 2 sizes | Real website, API, Kafka and WebSocket, with accessibility checks; the QR journey is timed |
+| Mobile | 78 | Client, session, sign-in, work, kitchen, deliveries, stock, bills, live and customer screens, with large text in both themes |
 
 ## Needed from outside
 
@@ -126,15 +155,16 @@ Decisions in this phase:
 6. **The platform's own Razorpay account**, for subscription payments: its key, secret and a webhook to `/api/v1/webhooks/platform/razorpay`. Until then invoices are paid by bank transfer.
 7. **Razorpay partner registration** (a Technology Partner application), so restaurants can connect their own accounts. Once it exists, check in Razorpay's test mode that a partner token may create the per-restaurant webhook (`POST /v2/accounts/{id}/webhooks`); the documentation implies it, and the app says so plainly if it cannot.
 8. **The platform's GSTIN, legal name and address** for subscription invoices.
+9. **An Apple Developer account and a Google Play developer account**, with the app names, icons, privacy details and screenshots the stores ask for. Then an Android upload key, the Play app signing fingerprint (`ANDROID_APP_CERT_SHA256`) and the Apple team ID (`APPLE_APP_ID`), and the website's final address for app links.
 
 ## Known limits and debt
 
-- The staff app's screens are tested against a pretend server. The apps have not run on a phone or emulator yet.
+- The apps' screens are tested against a pretend server. Neither app has run on a phone or emulator yet, so the camera scanner and app links are untested on a device.
 - Pictures are tested with a pretend S3 server, not with a real bucket.
 - Super Admin can record access to a restaurant through the API, but there is no screen to look inside one yet.
 - The printed QR card uses the fonts built into PDF, which hold Latin letters only. Receipts embed Noto Sans and print ₹ and Latin names; other Indian scripts on receipts need their own Noto fonts.
 - A browser plays the kitchen chime only after someone taps "Turn on sound" once on that screen.
-- A guest can download their receipt through the API, but the QR page does not link to it yet: an order does not carry its bill's id.
+- The order page links the receipt once the bill is settled. The customer app does not show it, because the receipt needs a signed-in browser.
 - The orders and kitchen screens show up to 100 open orders at once; the dispatch board up to 200 deliveries.
 - A phone order's delivery address (a name and a phone number typed by staff) stays on the order. It is shown only to the restaurant and the rider, but it is not yet removed after a set time; a retention period needs deciding.
 - A combo uses its own recipe; it does not add up the recipes of the dishes in it.
@@ -142,6 +172,9 @@ Decisions in this phase:
 - Docker images and the full compose setup have not been started by me; the configuration is validated.
 - No content security policy on the website yet. When one is added it must allow Razorpay Checkout (`checkout.razorpay.com`).
 - Razorpay has been reached only through the stand-in, which follows its documented API. The first run against Razorpay's test mode should be watched.
-- A customer cannot pay online yet: the API takes the payment, but the QR page that offers it is Phase 7.
+- Customer online payment has run only against the Razorpay stand-in. The first payment in Razorpay's test mode should be watched, including the return to the order page.
+- On iOS, the staff app needs `APP_BUNDLE_ID` set in `Local.xcconfig`; there is no separate Xcode scheme for it.
+- There is no screen for hiding a review; it can be done in the database.
+- Discovery is off, as agreed. Distance search uses a branch's map position, which no screen sets yet.
 - Proration counts whole days left and ignores the hours, in the restaurant's favour.
 - Password, lockout and privacy rules need a security review before a pilot.

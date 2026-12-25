@@ -5,8 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:platform_mobile/app.dart';
 import 'package:platform_mobile/core/api/api_client.dart';
 import 'package:platform_mobile/core/live/live_updates.dart' as live;
+import 'package:platform_mobile/core/open_link.dart' as links;
 import 'package:platform_mobile/core/session/session.dart';
-import 'package:platform_mobile/features/work/deliveries_screen.dart' as deliveries;
 import 'package:platform_mobile/features/work/models.dart';
 
 import 'support/fake_server.dart';
@@ -35,7 +35,7 @@ void main() {
   late List<Uri> opened;
   setUp(() {
     opened = [];
-    deliveries.openLink = (uri) async {
+    links.openLink = (uri) async {
       opened.add(uri);
       return true;
     };

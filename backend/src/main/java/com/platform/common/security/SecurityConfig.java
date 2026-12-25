@@ -34,7 +34,8 @@ class SecurityConfig {
     static boolean isPublic(HttpServletRequest request) {
         String path = request.getRequestURI();
         return path.startsWith(API) && (PUBLIC.contains(path.substring(API.length()))
-                || "GET".equals(request.getMethod()) && (path.matches(API + "/qr/[\\w-]{1,64}") || path.equals(API + "/live") || path.equals(API + "/plans"))
+                || "GET".equals(request.getMethod()) && (path.matches(API + "/qr/[\\w-]{1,64}") || path.equals(API + "/live") || path.equals(API + "/plans")
+                        || path.matches(API + "/public/restaurants(/[^/]{1,80}(/menu|/reviews)?)?"))
                 // Webhooks prove themselves with the provider's signature, checked by their controllers.
                 || "POST".equals(request.getMethod()) && (path.equals(API + "/webhooks/platform/razorpay") || path.matches(API + "/webhooks/razorpay/[\\w-]{22,64}")));
     }

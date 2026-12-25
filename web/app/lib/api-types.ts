@@ -1125,6 +1125,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orders/{id}/checkout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pay a takeaway or delivery order online, into the restaurant's Razorpay account
+         * @description Opens or reuses a payment for what is left on the customer's own takeaway or delivery order. Table orders are paid at the counter or by a link from staff.
+         */
+        post: operations["payOrderOnline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orders/{id}/review": {
         parameters: {
             query?: never;
@@ -1773,7 +1793,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Find restaurants. Off until decision 1 has a CA’s opinion */
+        /**
+         * Find restaurants. Off until decision 1 has a CA’s opinion
+         * @description Answers 404 until the discovery flag is turned on, after the CA's opinion on decision 1.
+         */
         get: operations["discoverRestaurants"];
         put?: never;
         post?: never;
@@ -3635,6 +3658,7 @@ export interface components {
              * @description Staff only. Customers send tableSessionId.
              */
             tableId?: string;
+            /** @description For DELIVERY: typed by staff, or by the customer at checkout */
             deliveryAddress?: components["schemas"]["DeliveryAddress"];
         };
         OrderLine: {
@@ -4018,6 +4042,7 @@ export interface components {
             id: string;
             rating: number;
             body?: string;
+            /** @description First name only */
             authorName?: string;
             /** Format: date-time */
             createdAt: string;
@@ -4051,7 +4076,7 @@ export interface components {
         };
         SavedAddress: {
             /** Format: uuid */
-            id?: string;
+            readonly id?: string;
             label?: string;
             address: components["schemas"]["Address"];
         };
@@ -4306,11 +4331,41 @@ export interface components {
             createdAt?: string;
         };
         Tracking: {
+            /** Format: uuid */
+            id: string;
+            number: string;
             /** @enum {string} */
             status: "CREATED" | "CONFIRMED" | "ACCEPTED" | "PREPARING" | "READY" | "OUT_FOR_DELIVERY" | "DELIVERED" | "COMPLETED" | "CANCELLED" | "REJECTED" | "REFUNDED";
+            statusReason?: string;
+            /** @enum {string} */
+            fulfilment: "DINE_IN" | "TAKEAWAY" | "DELIVERY";
+            restaurantName: string;
+            slug: string;
+            branchName: string;
+            tableLabel?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description Each status the order has reached, oldest first */
+            steps: components["schemas"]["TrackingStep"][];
+            lines: {
+                name: string;
+                quantity: number;
+                total: components["schemas"]["Paise"];
+            }[];
+            total: components["schemas"]["Paise"];
+            paid: components["schemas"]["Paise"];
+            /** @description Still to pay, at the counter or online */
+            due: components["schemas"]["Paise"];
+            canPayOnline: boolean;
+            canCancel?: boolean;
+            version?: number;
             /** Format: date-time */
             promisedAt?: string;
             partnerName?: string;
+            /** @description Once the bill is paid */
+            receiptUrl?: string;
+            canReview: boolean;
+            review?: components["schemas"]["Review"];
         };
         Transfer: {
             /** Format: uuid */
@@ -4560,6 +4615,63 @@ export interface components {
         SettlementCheck: {
             settlements: number;
             problems: number;
+        };
+        PublicBranch: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            line1: string;
+            city: string;
+            pinCode: components["schemas"]["PinCode"];
+            /** @description Taking orders now */
+            open: boolean;
+            takeaway: boolean;
+            /** @description Delivers to some PIN codes; the checkout says whether yours is one */
+            delivery: boolean;
+        };
+        PublicRestaurantPage: {
+            slug: string;
+            name: string;
+            logoUrl?: string;
+            cuisines: string[];
+            rating?: number;
+            ratingCount: number;
+            branches: components["schemas"]["PublicBranch"][];
+            /** @description Takeaway and delivery orders can be paid online, into the restaurant's own Razorpay account */
+            payOnline: boolean;
+        };
+        CustomerOrder: {
+            /** Format: uuid */
+            id: string;
+            number: string;
+            /** @enum {string} */
+            status: "CREATED" | "CONFIRMED" | "ACCEPTED" | "PREPARING" | "READY" | "OUT_FOR_DELIVERY" | "DELIVERED" | "COMPLETED" | "CANCELLED" | "REJECTED" | "REFUNDED";
+            /** @enum {string} */
+            fulfilment: "DINE_IN" | "TAKEAWAY" | "DELIVERY";
+            total: components["schemas"]["Paise"];
+            /** Format: date-time */
+            createdAt: string;
+            restaurantName: string;
+            slug: string;
+            branchName: string;
+            reviewed: boolean;
+            items: number;
+        };
+        TrackingStep: {
+            /** @enum {string} */
+            status: "CREATED" | "CONFIRMED" | "ACCEPTED" | "PREPARING" | "READY" | "OUT_FOR_DELIVERY" | "DELIVERED" | "COMPLETED" | "CANCELLED" | "REJECTED" | "REFUNDED";
+            /** Format: date-time */
+            at: string;
+        };
+        /** @description Razorpay's hosted page for paying an order, on the restaurant's own account. Razorpay sends the payer back to the order page; the order shows paid once Razorpay's signed webhook arrives. */
+        OrderPayment: {
+            /** Format: uuid */
+            paymentId: string;
+            /** Format: uri */
+            url: string;
+            amount: components["schemas"]["Paise"];
+            /** Format: date-time */
+            expiresAt: string;
         };
     };
     responses: {
@@ -5414,7 +5526,7 @@ export interface operations {
                     "application/json": {
                         success: boolean;
                         message: string;
-                        data: components["schemas"]["Order"][];
+                        data: components["schemas"]["CustomerOrder"][];
                         /** @description Absent or null on the last page. */
                         nextCursor?: string | null;
                         /** Format: date-time */
@@ -7425,6 +7537,44 @@ export interface operations {
             404: components["responses"]["E404"];
         };
     };
+    payOrderOnline: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Made by the client once per action and reused on retry. A repeat returns the first result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["OrderPayment"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            409: components["responses"]["E409"];
+            422: components["responses"]["E422"];
+        };
+    };
     reviewOrder: {
         parameters: {
             query?: never;
@@ -9240,6 +9390,12 @@ export interface operations {
     discoverRestaurants: {
         parameters: {
             query?: {
+                /** @description Name or cuisine */
+                q?: string;
+                city?: string;
+                cuisine?: string;
+                lat?: number;
+                lng?: number;
                 cursor?: components["parameters"]["Cursor"];
                 limit?: components["parameters"]["Limit"];
             };
@@ -9291,7 +9447,7 @@ export interface operations {
                     "application/json": {
                         success: boolean;
                         message: string;
-                        data: components["schemas"]["PublicRestaurant"];
+                        data: components["schemas"]["PublicRestaurantPage"];
                         /** Format: date-time */
                         timestamp: string;
                         correlationId: string;
@@ -9305,7 +9461,9 @@ export interface operations {
     };
     getPublicMenu: {
         parameters: {
-            query?: never;
+            query: {
+                branchId: string;
+            };
             header?: never;
             path: {
                 slug: string;

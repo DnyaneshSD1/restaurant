@@ -24,6 +24,9 @@ Arrows mean "may call". The build fails on any other dependency (`ModularityTest
 
 ```mermaid
 flowchart LR
+  storefront --> restaurant
+  storefront --> menu
+  storefront --> subscription
   ai --> analytics
   ai --> subscription
   analytics --> subscription
@@ -168,7 +171,18 @@ An upload is decoded, turned upright, made smaller and saved again as new pixels
 
 ## Web rendering
 
-Public pages render on the server. Signed-in areas render in the browser and are marked noindex. The brief puts public pages (`/restaurant/:slug`) and portal pages (`/restaurant/orders`) under one prefix, so the portal's page names cannot be used as slugs.
+Public pages render on the server. Signed-in areas render in the browser and are marked noindex. The brief puts public pages (`/restaurant/:slug`) and portal pages (`/restaurant/orders`) under one prefix, so the portal's page names cannot be used as slugs: the database refuses every one of them, and a static portal page always wins over a slug. `/r/:slug` is a short form for printed codes.
+
+A server-rendered page reads only public API data, without the visitor's cookies, so it never holds anyone's personal data. It carries a canonical address, Open Graph tags and a schema.org `Restaurant` description. Public pages and menus may be kept for a minute by a shared cache such as a CDN (`s-maxage`), but browsers check each time, so a customer sees their own review or a sold-out dish at once.
+
+## Customers
+
+- **Two ways in** (decision 1): the code on a table (`/q/{id}`, dine-in, phone verified before the menu, decision 6) and the restaurant's own link (`/restaurant/{slug}`, pick-up or delivery). The menu on a restaurant's page is public; the phone is verified at checkout.
+- **Discovery** (`/restaurants`, `GET /public/restaurants`) is built and switched off by the `discovery` feature flag until the CA's opinion. While off, the API answers 404, the page says how to order instead, and the sitemap lists no restaurants.
+- **A customer's history crosses restaurants.** Customers are kept per restaurant, so the history comes from one SECURITY DEFINER function that reads only the caller's own rows (`my_orders`). Tracking an order and reviewing it first find its restaurant the same way (`resolve_my_order`), then work inside that restaurant only.
+- **Reviews**: one per finished order, by its own customer, at most 1,000 characters, 1 to 5 stars. The database checks all of it; restaurants cannot edit or delete one. Only the first name is shown.
+- **Saved addresses** belong to the person, not to a restaurant, and row-level security keeps each person to their own. A delivery order copies the address it uses, with a name and number for the door.
+- **The customer app** (`lib/main_customer.dart`) scans the table code with the camera or takes the code typed, opens restaurant links, and follows orders. Table codes and restaurant links open the app once the website publishes `/.well-known/assetlinks.json` and `/.well-known/apple-app-site-association`; both answer 404 until the store signing details are set (`ANDROID_APP_CERT_SHA256`, `APPLE_APP_ID`). Android builds two apps from one project with flavours (`customer`, `staff`); iOS takes its bundle ID from `ios/Flutter/App.xcconfig`.
 
 ## Stock
 
@@ -215,4 +229,5 @@ Public pages render on the server. Signed-in areas render in the browser and are
 - A bill with payments no longer changes: no discount, split or cancellation until they are refunded.
 - **The register**: one open at a time per branch. At closing, the database works out the cash expected (float, plus cash taken, less cash refunded); a difference needs a note.
 - **Reconciliation**: every morning, the last three days of Razorpay's settlements are fetched for each connected account and matched line by line with payments and refunds here. A line that does not match, or that was never recorded here, is listed for someone to look at. Nothing is changed automatically.
+- **Customers pay online themselves** for their own pick-up and delivery orders, on Elite with the restaurant's Razorpay connected. `POST /orders/{id}/checkout` opens a bill for the order if staff have not (made by the system, `created_by` empty), holds a pending payment for what is left, and makes a Razorpay payment link on the restaurant's account that returns the customer to the order page. Asking again within 25 minutes, or with the same request key, gives the same Razorpay page. Coming back changes nothing; the payment counts only when the signed `payment_link.paid` event arrives, exactly as for staff links. Table orders are paid at the counter or by a link from staff.
 - Card and UPI details are typed only into Razorpay's own pages. Tokens, keys and secrets are never logged.

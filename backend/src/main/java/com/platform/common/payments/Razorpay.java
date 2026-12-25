@@ -109,6 +109,11 @@ public class Razorpay {
     }
 
     public Link createPaymentLink(Auth auth, long amountPaise, String referenceId, String description, String phone, long expireBy, Map<String, String> notes) {
+        return createPaymentLink(auth, amountPaise, referenceId, description, phone, expireBy, notes, null);
+    }
+
+    /** With a return address, Razorpay sends the payer back there after paying. Our record changes only by the signed webhook. */
+    public Link createPaymentLink(Auth auth, long amountPaise, String referenceId, String description, String phone, long expireBy, Map<String, String> notes, String returnTo) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("amount", amountPaise);
         body.put("currency", "INR");
@@ -123,6 +128,10 @@ public class Razorpay {
             body.put("notify", Map.of("sms", false, "email", false));
         }
         body.put("notes", notes);
+        if (returnTo != null) {
+            body.put("callback_url", returnTo);
+            body.put("callback_method", "get");
+        }
         JsonNode r = call(auth, "POST", "/v1/payment_links", body);
         return new Link(r.path("id").asString(), r.path("short_url").asString());
     }

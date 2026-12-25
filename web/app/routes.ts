@@ -4,6 +4,8 @@ export default [
   index('routes/home.tsx'),
   route('robots.txt', 'routes/robots.ts'),
   route('sitemap.xml', 'routes/sitemap.ts'),
+  route('.well-known/assetlinks.json', 'routes/assetlinks.ts'),
+  route('.well-known/apple-app-site-association', 'routes/apple-app-site-association.ts'),
   route('login', 'routes/login.tsx'),
   route('forgot-password', 'routes/forgot-password.tsx'),
   route('reset-password', 'routes/reset-password.tsx'),
@@ -12,6 +14,16 @@ export default [
   route('account', 'routes/account.tsx'),
   route('start', 'routes/start.tsx'),
   route('q/:publicId', 'routes/guest.tsx'),
+  // A restaurant's own page (decision 7: rendered on the server). Static portal pages such as /restaurant/orders win
+  // over a slug, and the database reserves their names. /r/ is the short form, for printed codes and messages.
+  route('restaurant/:slug', 'routes/restaurant-page.tsx', { id: 'restaurant-page' }),
+  route('restaurant/:slug/menu', 'routes/restaurant-page.tsx', { id: 'restaurant-menu' }),
+  route('r/:slug', 'routes/short-link.tsx'),
+  route('restaurants', 'routes/discover.tsx', { id: 'discover' }),
+  route('restaurants/:city', 'routes/discover.tsx', { id: 'discover-city' }),
+  route('orders', 'routes/my-orders.tsx'),
+  route('orders/:id', 'routes/order-tracking.tsx'),
+  route('addresses', 'routes/addresses.tsx'),
   route('restaurant', 'routes/portal.tsx', [
     route('dashboard', 'routes/portal-dashboard.tsx'),
     route('orders', 'routes/portal-orders.tsx'),

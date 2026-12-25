@@ -45,6 +45,11 @@ public class BillPayments {
         return bills.creditNote(tenantId, billId, amount, reason).map(n -> new Note(n.id(), n.number()));
     }
 
+    /** The bill for a customer's own order, opened by the system if staff have not billed it yet. */
+    public UUID forOrder(UUID tenantId, UUID orderId) {
+        return bills.forOrder(tenantId, orderId);
+    }
+
     public void refunded(UUID billId) {
         bills.refunded(billId);
     }

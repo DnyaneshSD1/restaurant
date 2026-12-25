@@ -44,10 +44,18 @@ class ApiClient {
 
   Future<Object?> get(String path) => _send('GET', path, null);
 
+  /// A list with the cursor for the next page, which is null on the last.
+  Future<({List<Json> rows, String? next})> page(String path) async {
+    final body = await _send('GET', path, null, null, true) as Json;
+    return (rows: (body['data'] as List<Object?>? ?? const []).cast<Json>(), next: body['nextCursor'] as String?);
+  }
+
+  Future<Object?> delete(String path) => _send('DELETE', path, null);
+
   /// [key] makes a repeat safe: the server returns the first result instead of acting twice.
   Future<Object?> post(String path, [Json? body, String? key]) => _send('POST', path, body, key);
 
-  Future<Object?> _send(String method, String path, Json? body, [String? key]) async {
+  Future<Object?> _send(String method, String path, Json? body, [String? key, bool whole = false]) async {
     var response = await _once(method, path, body, key);
     // On the sign-in calls a 401 means a wrong password, except when choosing a place.
     final mayRefresh = !path.startsWith('/auth/') || path == '/auth/experience';
@@ -55,7 +63,7 @@ class ApiClient {
       await refresh();
       response = await _once(method, path, body, key);
     }
-    return _data(response);
+    return _data(response, whole: whole);
   }
 
   /// Swaps the stored token for a fresh pair and returns the sign-in result.
@@ -110,7 +118,7 @@ class ApiClient {
     }
   }
 
-  static Object? _data(http.Response response) {
+  static Object? _data(http.Response response, {bool whole = false}) {
     final Json body;
     try {
       body = jsonDecode(utf8.decode(response.bodyBytes)) as Json;
@@ -119,7 +127,7 @@ class ApiClient {
     } on TypeError {
       throw ApiException.offline;
     }
-    if (response.statusCode < 400) return body['data'];
+    if (response.statusCode < 400) return whole ? body : body['data'];
     throw ApiException(
       body['code'] as String? ?? 'UNKNOWN',
       body['message'] as String? ?? 'Something went wrong. Please try again.',

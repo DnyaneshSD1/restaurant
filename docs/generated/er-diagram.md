@@ -155,6 +155,7 @@ erDiagram
     character pin_code
     numeric latitude
     numeric longitude
+    timestamp_with_time_zone created_at
   }
   customer {
     uuid id PK
@@ -824,6 +825,7 @@ erDiagram
     text link_url
     text failure_reason
     text guest_phone
+    boolean paid_by_customer
   }
   refund {
     uuid id PK

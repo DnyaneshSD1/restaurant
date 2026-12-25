@@ -91,7 +91,7 @@ services:
   web:
     profiles: [app]
     build: { context: ., dockerfile: web/Dockerfile }
-    environment: { PUBLIC_ORIGIN: "http://localhost:8000" }
+    environment: { PUBLIC_ORIGIN: "http://localhost:8000", API_ORIGIN: "http://api:8080", ANDROID_APP_CERT_SHA256: "${ANDROID_APP_CERT_SHA256:-}", APPLE_APP_ID: "${APPLE_APP_ID:-}" }
   gateway:
     profiles: [app]
     image: nginx:1.28-alpine

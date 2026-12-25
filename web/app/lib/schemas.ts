@@ -46,3 +46,26 @@ export const states: [string, string][] = [
   ['34', 'Puducherry'], ['03', 'Punjab'], ['08', 'Rajasthan'], ['11', 'Sikkim'], ['33', 'Tamil Nadu'], ['36', 'Telangana'], ['16', 'Tripura'],
   ['09', 'Uttar Pradesh'], ['05', 'Uttarakhand'], ['19', 'West Bengal'],
 ];
+
+const pin = z.string().trim().regex(/^[1-9]\d{5}$/, 'Enter a 6-digit PIN code');
+
+/** A place a customer keeps for delivery orders. */
+export const savedAddress = z.object({
+  label: z.string().trim().max(40, 'Use at most 40 characters').optional().transform((v) => v || undefined),
+  line1: z.string().trim().min(3, 'Enter the house and street').max(200),
+  line2: z.string().trim().max(200).optional().transform((v) => v || undefined),
+  city: z.string().trim().min(2, 'Enter the city').max(80),
+  stateCode: z.string().regex(/^\d{2}$/, 'Choose the state'),
+  pinCode: pin,
+});
+
+/** Where this delivery goes, and who takes it at the door. */
+export const deliveryTo = z.object({
+  name: z.string().trim().min(2, 'Enter the name for the door').max(80),
+  phone: indianMobile,
+  line1: z.string().trim().min(3, 'Enter the house and street').max(200),
+  line2: z.string().trim().max(200).optional().transform((v) => v || undefined),
+  landmark: z.string().trim().max(120).optional().transform((v) => v || undefined),
+  city: z.string().trim().min(2, 'Enter the city').max(80),
+  pinCode: pin,
+});

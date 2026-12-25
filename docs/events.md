@@ -23,7 +23,7 @@ sequenceDiagram
 | `subscription.events` | restaurant | EntitlementsChanged, whenever the plan, its features or the subscription's status change | screens re-read the plan |
 | `menu.events` | restaurant | MenuChanged, ItemSoldOut | menu cache, partners |
 | `order.events` | order | OrderPlaced, OrderItemsAdded, OrderDishChanged, OrderPriorityChanged, OrderDeliveryAssigned, then one for each new status: OrderConfirmed, OrderAccepted, OrderPreparing, OrderReady, OrderCompleted | live screens, notices, stock, reports |
-| `billing.events` | bill (branch for a bill request) | BillOpened, BillChanged, BillSplit, BillSettled, BillCancelled, BillRequested; PaymentStarted, PaymentCaptured (with a notice when a link is paid), PaymentFailed, RefundSettled, RefundFailed (with a notice) | till, waiter, payments, reports |
+| `billing.events` | bill (branch for a bill request) | BillOpened, BillChanged, BillSplit, BillSettled, BillCancelled, BillRequested; PaymentStarted (also when a customer starts paying online), PaymentCaptured (with a notice when a link or a customer's online payment is paid), PaymentFailed, RefundSettled, RefundFailed (with a notice) | till, waiter, payments, reports |
 | `inventory.events` | ingredient | StockLow, with a notice for the branch's stock keepers | notices |
 | `delivery.events` | order | DeliveryAssigned, Delivered | customer, orders |
 | `integration.events` | order | ExternalOrderReceived | orders |

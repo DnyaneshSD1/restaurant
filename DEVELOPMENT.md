@@ -32,12 +32,21 @@ cd web && npm ci && npm run dev           # http://localhost:5173, design refere
 
 ### Apps
 
-Flutter makes its platform folders once, then runs either app:
+The Android and iOS folders are in the repository. Android builds two apps from one project, chosen by flavour:
 
 ```sh
-cd mobile && flutter create --platforms=android,ios --org com.platform --project-name platform_mobile .
-flutter run -t lib/main_staff.dart --dart-define=API_ORIGIN=http://10.0.2.2:8000
+cd mobile
+flutter run --flavor customer -t lib/main_customer.dart --dart-define=API_ORIGIN=http://10.0.2.2:8000
+flutter run --flavor staff -t lib/main_staff.dart --dart-define=API_ORIGIN=http://10.0.2.2:8000
 ```
+
+On iOS, run with `-t lib/main_customer.dart` or `-t lib/main_staff.dart`; the bundle ID comes from `ios/Flutter/App.xcconfig` (the customer app's by default). For the staff app, put `APP_BUNDLE_ID = com.platform.staff` in `ios/Flutter/Local.xcconfig`, which is not committed.
+
+For a store build:
+
+- **Android**: create an upload key, and put its details in `mobile/android/key.properties` (never committed): `storeFile`, `storePassword`, `keyAlias`, `keyPassword`. Without that file a release build stops instead of signing with a debug key. Build with `flutter build appbundle --flavor customer -t lib/main_customer.dart --dart-define=API_ORIGIN=https://your.site -PappLinkHost=your.site`.
+- **iOS**: set your team in Xcode and `APP_LINK_HOST = your.site` in `Local.xcconfig`, then `flutter build ipa -t lib/main_customer.dart --dart-define=API_ORIGIN=https://your.site`.
+- **Links that open the app**: once the stores have the app, set `ANDROID_APP_CERT_SHA256` (Play Console, App signing) and `APPLE_APP_ID` (team ID, a dot, bundle ID) for the website. Until then table codes and restaurant links open in the browser, which works the same.
 
 `10.0.2.2` is your machine as the Android emulator sees it; use `localhost` on the iOS simulator. Android blocks plain HTTP, so for local work add `android:usesCleartextTraffic="true"` to `android/app/src/debug/AndroidManifest.xml` only.
 
@@ -45,7 +54,7 @@ flutter run -t lib/main_staff.dart --dart-define=API_ORIGIN=http://10.0.2.2:8000
 
 | To change | Do this |
 |---|---|
-| The database | Add a new `V16__...sql`; never edit one that has been released. Add a rule to `db/tests`. Run `python3 tools/generate_docs.py` |
+| The database | Add a new `V17__...sql`; never edit one that has been released. Add a rule to `db/tests`. Run `python3 tools/generate_docs.py` |
 | A plan, feature or permission | Same: these are rows, so they need a migration |
 | The API | Edit `api/openapi.yaml` first, then `cd web && npm run api:types`. `ContractTest` fails if code and contract differ |
 | A restaurant endpoint | Reach data through `TenantTransactions`. Add `@PreAuthorize` for the permission and `@RequiresFeature` for the plan feature |

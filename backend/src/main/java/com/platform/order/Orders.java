@@ -77,7 +77,7 @@ class Orders {
     Quote quote(Actor actor, Input in) {
         TenantContext shop = shop(actor, in.branchId(), true);
         if (in.deliveryAddress() != null) {
-            deliveryAllowed(actor, in);
+            deliveryAllowed(shop, actor, in);
         }
         return transactions.in(shop, () -> {
             Pricing.Priced p = pricing.price(branches.trading(jdbc, in.branchId()), in.lines());
@@ -96,7 +96,7 @@ class Orders {
             throw new ApiException(ErrorCode.BAD_REQUEST, "The Idempotency-Key must have 16 to 64 characters.");
         }
         TenantContext shop = shop(actor, in.branchId(), true);
-        deliveryAllowed(actor, in);
+        deliveryAllowed(shop, actor, in);
         boolean staff = actor.kind() == Actor.Kind.STAFF;
         // The caller is part of the key, so nobody can fetch another person's order by guessing one.
         String key = actor.userId() + ":" + clientKey;
@@ -224,14 +224,19 @@ class Orders {
     }
 
     /** Checked before the order's transaction: the plan check opens its own. */
-    private void deliveryAllowed(Actor actor, Input in) {
+    private void deliveryAllowed(TenantContext shop, Actor actor, Input in) {
         if (!"DELIVERY".equals(in.fulfilment())) {
             return;
         }
-        if (actor.kind() != Actor.Kind.STAFF) {
-            throw ApiException.field("fulfilment", "Delivery orders from the customer app arrive with the app itself.");
+        if (actor.kind() == Actor.Kind.STAFF) {
+            entitlements.require(shop, "delivery.own", true);
+            return;
         }
-        entitlements.require(actor.tenant(), "delivery.own", true);
+        try {
+            entitlements.require(shop, "delivery.own", true);
+        } catch (ApiException e) { // the restaurant's plan is not the customer's business
+            throw ApiException.field("fulfilment", "This restaurant does not deliver. Choose takeaway.");
+        }
     }
 
     private DeliveryDesk.Quote deliveryQuote(Actor actor, Input in, long subtotal) {

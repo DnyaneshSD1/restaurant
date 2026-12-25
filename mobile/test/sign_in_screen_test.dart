@@ -31,7 +31,7 @@ void main() {
     expect(find.text('Sent to +919876543210'), findsOneWidget);
     await tester.enterText(field('Code'), '123456');
     await tester.pumpAndSettle();
-    expect(find.text('Welcome'), findsOneWidget);
+    expect(find.text('Scan the table code'), findsOneWidget);
     expect(server.bodyOf(1), {'phone': '+919876543210', 'code': '123456'});
   });
 

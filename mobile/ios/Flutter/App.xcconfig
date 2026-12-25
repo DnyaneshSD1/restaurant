@@ -1,0 +1,7 @@
+// Which app this build is, and the website whose /q/ and /r/ links open it.
+// Override in ios/Flutter/Local.xcconfig (not committed), e.g. for the staff app:
+//   APP_BUNDLE_ID = com.platform.staff
+//   APP_LINK_HOST = order.example.in
+APP_BUNDLE_ID = com.platform.customer
+APP_LINK_HOST = localhost
+#include? "Local.xcconfig"

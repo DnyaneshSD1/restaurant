@@ -129,13 +129,13 @@ class Bills {
             Set<UUID> visits = items.stream().map(Item::tableSessionId).collect(Collectors.toCollection(LinkedHashSet::new));
             UUID visit = visits.size() == 1 ? visits.iterator().next() : null;
             long fees = orders.fees(items.stream().map(Item::orderId).distinct().toList());
-            UUID id = insert(actor, branchId, visit, branch.taxRegistrationId(), label(items), key, null, lines, 0, null, fees);
+            UUID id = insert(actor.tenantId(), memberships.idOf(jdbc, actor.userId()), branchId, visit, branch.taxRegistrationId(), label(items), key, null, lines, 0, null, fees);
             publish("BillOpened", actor.tenantId(), id, branchId, visit, null);
             return view(actor, id);
         });
     }
 
-    private UUID insert(Actor actor, UUID branchId, UUID visit, UUID registration, String label, String key, UUID splitFrom, List<Billed> lines, long discount, String reason, long charges) {
+    private UUID insert(UUID tenantId, UUID byMember, UUID branchId, UUID visit, UUID registration, String label, String key, UUID splitFrom, List<Billed> lines, long discount, String reason, long charges) {
         Map<UUID, Item> info = itemInfo(lines.stream().map(Billed::orderItemId).toList());
         BillMath.Totals t = BillMath.totals(lines.stream().map(l -> new BillMath.Part(l.amount(), info.get(l.orderItemId()).taxBps(), info.get(l.orderItemId()).gst())).toList(), discount, charges);
         UUID id = UUID.randomUUID();
@@ -143,13 +143,52 @@ class Bills {
                 INSERT INTO bill (id, tenant_id, branch_id, table_session_id, tax_registration_id, label, created_by, idempotency_key, split_from,
                                   subtotal_paise, discount_paise, discount_reason, cgst_paise, sgst_paise, charges_paise, round_off_paise)
                 VALUES (:id, :tenant, :branch, :visit::uuid, :registration, :label, :by, :key, :from::uuid, :subtotal, :discount, :reason, :half, :half, :charges, :round)""")
-                .param("id", id).param("tenant", actor.tenantId()).param("branch", branchId).param("visit", visit).param("registration", registration).param("label", label)
-                .param("by", memberships.idOf(jdbc, actor.userId())).param("key", key).param("from", splitFrom).param("subtotal", t.subtotal()).param("discount", t.discount())
+                .param("id", id).param("tenant", tenantId).param("branch", branchId).param("visit", visit).param("registration", registration).param("label", label)
+                .param("by", byMember).param("key", key).param("from", splitFrom).param("subtotal", t.subtotal()).param("discount", t.discount())
                 .param("reason", reason).param("half", t.halfTax()).param("charges", t.charges()).param("round", t.roundOff()).update();
         for (Billed l : lines) {
             jdbc.sql("INSERT INTO bill_line (tenant_id, bill_id, order_item_id, quantity, amount_paise) VALUES (?, ?, ?, ?, ?)")
-                    .param(actor.tenantId()).param(id).param(l.orderItemId()).param(l.quantity()).param(l.amount()).update();
+                    .param(tenantId).param(id).param(l.orderItemId()).param(l.quantity()).param(l.amount()).update();
         }
+        return id;
+    }
+
+    /**
+     * The bill a customer pays online for their own takeaway or delivery order: the open bill that already covers it, or a
+     * new one opened by the system. Runs in the caller's tenant transaction.
+     */
+    UUID forOrder(UUID tenantId, UUID orderId) {
+        List<Item> items = orders.itemsOf(orderId);
+        if (items.isEmpty()) {
+            throw ApiException.notFound();
+        }
+        lockItems(items);
+        Set<UUID> itemIds = items.stream().map(Item::orderItemId).collect(Collectors.toSet());
+        List<UUID> open = openBillsWith(itemIds);
+        if (open.size() == 1 && covers(open.getFirst(), itemIds)) {
+            return open.getFirst();
+        }
+        if (!open.isEmpty()) {
+            throw new ApiException(ErrorCode.CONFLICT, "The restaurant is already billing this order. Pay at the counter.");
+        }
+        Map<UUID, BigDecimal> billed = billedQuantities(itemIds);
+        List<Billed> lines = new ArrayList<>();
+        for (Item i : items) {
+            BigDecimal left = BigDecimal.valueOf(i.quantity()).subtract(billed.getOrDefault(i.orderItemId(), ZERO));
+            if (!"CANCELLED".equals(i.prep()) && left.signum() > 0) {
+                lines.add(new Billed(i.orderItemId(), left.setScale(3), amount(i.unit(), left)));
+            }
+        }
+        if (lines.isEmpty()) {
+            throw new ApiException(ErrorCode.CONFLICT, "This order is already paid.");
+        }
+        UUID branchId = jdbc.sql("SELECT branch_id FROM orders WHERE tenant_id = current_tenant() AND id = ?").param(orderId).query(UUID.class).single();
+        Branches.Trading branch = branches.trading(jdbc, branchId);
+        if (branch.taxRegistrationId() == null) {
+            throw new ApiException(ErrorCode.CONFLICT, "This restaurant cannot take payment online yet. Pay when you collect.");
+        }
+        UUID id = insert(tenantId, null, branchId, null, branch.taxRegistrationId(), label(items), "order:" + orderId, null, lines, 0, null, orders.fees(List.of(orderId)));
+        publish("BillOpened", tenantId, id, branchId, null, null);
         return id;
     }
 
@@ -249,7 +288,7 @@ class Bills {
                     }
                 }
                 String label = (b.label() + " (" + (p + 1) + " of " + n + ")");
-                UUID part = insert(actor, b.branchId(), b.tableSessionId(), b.taxRegistrationId(), label.length() > 60 ? label.substring(label.length() - 60) : label, null, id, mine, discounts[p], b.discountReason(), charges[p]);
+                UUID part = insert(actor.tenantId(), memberships.idOf(jdbc, actor.userId()), b.branchId(), b.tableSessionId(), b.taxRegistrationId(), label.length() > 60 ? label.substring(label.length() - 60) : label, null, id, mine, discounts[p], b.discountReason(), charges[p]);
                 made.add(view(actor, part));
             }
             publish("BillSplit", actor.tenantId(), id, b.branchId(), b.tableSessionId(), null);

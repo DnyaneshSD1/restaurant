@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:app_links/app_links.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 
@@ -8,7 +9,7 @@ import 'core/api/token_store.dart';
 import 'core/config/config.dart';
 import 'core/session/session.dart';
 import 'core/theme/app_theme.dart';
-import 'features/home/home_screen.dart';
+import 'features/customer/customer_home.dart';
 import 'features/sign_in/form_kit.dart';
 import 'features/sign_in/sign_in_screen.dart';
 import 'features/work/work_screen.dart';
@@ -20,14 +21,16 @@ void runPlatformApp(AppKind app) {
     api: ApiClient(origin: apiOrigin, client: http.Client(), tokens: const SecureTokenStore()),
   );
   unawaited(session.resume());
-  runApp(PlatformApp(session: session));
+  // Only the customer app claims table codes and restaurant links.
+  runApp(PlatformApp(session: session, links: app == AppKind.customer ? AppLinks().uriLinkStream : null));
 }
 
 /// Shows the one screen that fits the state of the session.
 class PlatformApp extends StatelessWidget {
-  const PlatformApp({super.key, required this.session});
+  const PlatformApp({super.key, required this.session, this.links});
 
   final Session session;
+  final Stream<Uri>? links;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -52,7 +55,7 @@ class PlatformApp extends StatelessWidget {
         NeedsSecondStep(:final challengeId) => SecondStepScreen(session: session, challengeId: challengeId),
         Choosing(:final places) => ChooseScreen(session: session, places: places),
         SignedIn(:final place) when session.app == AppKind.staff => WorkScreen(key: ValueKey(place.tenantId), session: session, place: place),
-        SignedIn(:final place) => HomeScreen(session: session, place: place),
+        SignedIn() => CustomerHome(session: session, links: links),
       },
     ),
   );

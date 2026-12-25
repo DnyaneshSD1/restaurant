@@ -37,7 +37,7 @@ class _TakeOrderScreenState extends State<TakeOrderScreen> {
   });
 
   Future<void> _tap(Dish dish) async {
-    final line = dish.needsChoice ? await showModalBottomSheet<CartLine>(context: context, isScrollControlled: true, builder: (_) => _ChooseSheet(dish)) : CartLine(dish);
+    final line = dish.needsChoice ? await showModalBottomSheet<CartLine>(context: context, isScrollControlled: true, builder: (_) => ChooseSheet(dish)) : CartLine(dish);
     if (line != null && mounted) _add(line);
   }
 
@@ -93,15 +93,15 @@ class _TakeOrderScreenState extends State<TakeOrderScreen> {
   }
 }
 
-class _ChooseSheet extends StatefulWidget {
-  const _ChooseSheet(this.dish);
+class ChooseSheet extends StatefulWidget {
+  const ChooseSheet(this.dish);
   final Dish dish;
 
   @override
-  State<_ChooseSheet> createState() => _ChooseSheetState();
+  State<ChooseSheet> createState() => ChooseSheetState();
 }
 
-class _ChooseSheetState extends State<_ChooseSheet> {
+class ChooseSheetState extends State<ChooseSheet> {
   late Priced? _variant = widget.dish.variants.firstOrNull;
   final _chosen = <Priced>[];
 

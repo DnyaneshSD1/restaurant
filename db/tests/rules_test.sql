@@ -283,4 +283,38 @@ RESET ROLE;
 RESET ROLE;
 SELECT t.ok('yearly savings: 189, 189, 389, 489 rupees', (SELECT array_agg((m.per_branch_paise*12 - a.per_branch_paise)/100 ORDER BY p.rank) = ARRAY[189,189,389,489]::bigint[]
   FROM plan p JOIN plan_price m ON m.plan_code = p.code AND m.cycle='MONTHLY' JOIN plan_price a ON a.plan_code = p.code AND a.cycle='ANNUAL'));
+-- ---- Phase 7: customers ---------------------------------------------------------------------------
+RESET ROLE;
+\set V '''abababab-0000-4000-8000-000000000009'''
+INSERT INTO user_account (id, phone_e164) VALUES (:V, '+919811111111');
+INSERT INTO user_address (user_id, line1, city, state_code, pin_code) VALUES (:U, '4 Lake View', 'Bengaluru', '29', '560038');
+SET LOCAL ROLE app_user;
+SELECT set_config('app.tenant_id', '', true), set_config('app.user_id', :V, true);
+SELECT t.ok('a person sees no one else''s saved addresses', (SELECT count(*) = 0 FROM user_address));
+SELECT t.refused('saving an address for someone else', format('INSERT INTO user_address (user_id, line1, city, state_code, pin_code) VALUES (%L, ''x'', ''y'', ''29'', ''560001'')', :U));
+SELECT t.ok('a person''s order history holds only their own orders', (SELECT count(*) = 0 FROM my_orders(:V, now() + interval '1 day', 'ffffffff-ffff-4fff-8fff-ffffffffffff', 10)));
+SELECT set_config('app.user_id', :U, true);
+SELECT t.ok('their own addresses are there', (SELECT count(*) = 1 FROM user_address));
+SELECT t.ok('and their history crosses restaurants', (SELECT count(DISTINCT tenant_id) = 2 FROM my_orders(:U, now() + interval '1 day', 'ffffffff-ffff-4fff-8fff-ffffffffffff', 10)));
+SELECT t.ok('a restaurant link finds only an active restaurant', (SELECT count(*) = 1 FROM resolve_slug('spice-house')) AND (SELECT count(*) = 0 FROM resolve_slug('nowhere')));
+RESET ROLE;
+\set W '''abababab-0000-4000-8000-00000000000a'''
+INSERT INTO customer (id, tenant_id, user_id) VALUES (:V, :A, :V);
+INSERT INTO orders (id, tenant_id, branch_id, customer_id, number, fulfilment, source, tax_treatment, subtotal_paise, tax_paise, idempotency_key)
+  VALUES (:W, :A, :A, :A, 'A-70', 'TAKEAWAY', 'CUSTOMER_WEB', 'RESTAURANT_PAYS', 100, 5, 'k70');
+SELECT t.refused('a review of an order that is not finished', format('INSERT INTO review (tenant_id, order_id, customer_id, rating) VALUES (%L, %L, %L, 5)', :A, :W, :A));
+UPDATE orders SET status = 'CONFIRMED' WHERE id = :W; UPDATE orders SET status = 'ACCEPTED' WHERE id = :W; UPDATE orders SET status = 'PREPARING' WHERE id = :W;
+UPDATE orders SET status = 'READY' WHERE id = :W; UPDATE orders SET status = 'COMPLETED' WHERE id = :W;
+SET LOCAL ROLE app_user;
+SELECT set_config('app.tenant_id', :A, true);
+SELECT t.refused('a review in another customer''s name', format('INSERT INTO review (tenant_id, order_id, customer_id, rating) VALUES (%L, %L, %L, 5)', :A, :W, :V));
+SELECT t.refused('a review longer than 1000 characters', format('INSERT INTO review (tenant_id, order_id, customer_id, rating, body) VALUES (%L, %L, %L, 5, repeat(''a'', 1001))', :A, :W, :A));
+INSERT INTO review (tenant_id, order_id, customer_id, rating, body) VALUES (:A, :W, :A, 5, 'Lovely');
+SELECT t.refused('a second review of the same order', format('INSERT INTO review (tenant_id, order_id, customer_id, rating) VALUES (%L, %L, %L, 4)', :A, :W, :A));
+SELECT t.refused('a restaurant rewriting a review', format('UPDATE review SET rating = 1 WHERE tenant_id = %L', :A));
+SELECT t.refused('a restaurant deleting a review', format('DELETE FROM review WHERE tenant_id = %L', :A));
+SELECT t.refused('an online payment outside the restaurant''s Razorpay', format('INSERT INTO payment (tenant_id, bill_id, method, amount_paise, status, idempotency_key, paid_by_customer) SELECT %L, id, ''ONLINE'', 1, ''PENDING'', ''o1'', true FROM bill WHERE tenant_id = %L LIMIT 1', :A, :A));
+RESET ROLE;
+SELECT t.refused('a restaurant named after a portal page', 'INSERT INTO tenant (slug, name) VALUES (''purchasing'', ''Purchasing'')');
+SELECT t.ok('discovery starts switched off', (SELECT NOT enabled FROM feature_flag WHERE key = 'discovery'));
 ROLLBACK;

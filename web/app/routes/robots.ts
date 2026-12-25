@@ -2,8 +2,9 @@ import type { Route } from './+types/robots';
 
 // The brief puts public pages (/restaurant/:slug) and private ones (/restaurant/orders) under
 // one prefix. The private names are listed here and must be reserved as restaurant slugs.
-const portal = ['dashboard', 'orders', 'menu', 'inventory', 'billing', 'payments', 'employees', 'settings'];
-const closed = ['/super-admin', '/customer', '/waiter', '/chef', '/login', '/register', '/account', '/start', '/invite', '/forgot-password', '/reset-password', '/q/', // Exact, so a restaurant called "menu-house" is not hidden by accident.
+const portal = ['dashboard', 'orders', 'menu', 'inventory', 'billing', 'payments', 'employees', 'settings', 'tables', 'branches', 'audit-log', 'support', 'kitchen',
+  'floor', 'purchasing', 'deliveries', 'subscription'];
+const closed = ['/super-admin', '/customer', '/waiter', '/chef', '/login', '/register', '/account', '/start', '/invite', '/forgot-password', '/reset-password', '/q/', '/orders', '/addresses', // Exact, so a restaurant called "menu-house" is not hidden by accident.
   ...portal.flatMap((p) => [`/restaurant/${p}$`, `/restaurant/${p}/`])];
 
 export function loader({ request }: Route.LoaderArgs) {

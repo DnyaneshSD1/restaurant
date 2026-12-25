@@ -54,6 +54,11 @@ public class BillableOrders {
         return byOrders(ids);
     }
 
+    /** One order's dishes, for the bill a customer pays online. The caller has already checked the order is theirs. */
+    public List<Item> itemsOf(UUID orderId) {
+        return byOrders(new String[] {orderId.toString()});
+    }
+
     private List<Item> byOrders(String[] ids) {
         return jdbc.sql("""
                 SELECT i.id, o.id, o.number, o.table_session_id, d.label, o.fulfilment, i.name, i.quantity, i.unit_paise, i.tax_bps, o.tax_treatment = 'RESTAURANT_PAYS', i.prep

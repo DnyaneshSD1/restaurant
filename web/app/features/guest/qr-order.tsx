@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import { QueryView } from '~/components/query-view';
 import { Button, Choice, Loading, Notice } from '~/components/ui';
 import { SignIn } from '~/features/auth/sign-in';
@@ -95,6 +96,7 @@ function MyOrder({ id }: { id: string }) {
           <ul>{o.lines.map((l) => <li key={l.id}>{l.quantity} × {l.name}</li>)}</ul>
           {o.statusReason && <p>{o.statusReason}</p>}
           <p className="font-bold">{formatMoney(o.total)}</p>
+          <Link to={`/orders/${o.id}`} className="inline-flex min-h-12 items-center font-semibold underline">Follow this order</Link>
           {cancel.isError && <Notice tone="error">{cancel.error.message}</Notice>}
           {o.allowedNext.includes('CANCELLED') && <Button look="secondary" busy={cancel.isPending} onClick={() => cancel.mutate(o.version)}>Cancel this order</Button>}
         </div>

@@ -6,7 +6,7 @@ info:
   license:
     name: Proprietary
     identifier: LicenseRef-Proprietary
-  description: "The agreed contract for all ten phases. `x-phase` says when an operation is built; Phase 6 is the\
+  description: "The agreed contract for all ten phases. `x-phase` says when an operation is built; Phase 7 is the\
     \ current phase.\n\nThe active restaurant always comes from the access token, never from a path, header or body.\
     \ `x-access` is a permission code from the `permission` table, or who may call it: public, signed (verified\
     \ signature), user (anyone signed in), customer, member, platform. `x-feature` is a code from the `feature`\
@@ -1104,7 +1104,7 @@ paths:
                   data:
                     type: array
                     items:
-                      $ref: '#/components/schemas/Order'
+                      $ref: '#/components/schemas/CustomerOrder'
                   nextCursor:
                     type:
                     - string
@@ -4116,6 +4116,65 @@ paths:
           $ref: '#/components/responses/E403'
         '404':
           $ref: '#/components/responses/E404'
+  /orders/{id}/checkout:
+    post:
+      operationId: payOrderOnline
+      tags:
+      - Orders
+      summary: Pay a takeaway or delivery order online, into the restaurant's Razorpay account
+      x-phase: 7
+      x-access: customer
+      x-feature: payments.online
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/OrderPayment'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+        '422':
+          $ref: '#/components/responses/E422'
+      description: Opens or reuses a payment for what is left on the customer's own takeaway or delivery order.
+        Table orders are paid at the counter or by a link from staff.
   /orders/{id}/review:
     post:
       operationId: reviewOrder
@@ -6858,6 +6917,39 @@ paths:
       x-flag: discovery.enabled
       security: []
       parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 60
+        description: Name or cuisine
+      - name: city
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 80
+      - name: cuisine
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 40
+      - name: lat
+        in: query
+        required: false
+        schema:
+          type: number
+          minimum: -90
+          maximum: 90
+      - name: lng
+        in: query
+        required: false
+        schema:
+          type: number
+          minimum: -180
+          maximum: 180
       - $ref: '#/components/parameters/Cursor'
       - $ref: '#/components/parameters/Limit'
       responses:
@@ -6896,6 +6988,7 @@ paths:
           $ref: '#/components/responses/E400'
         '429':
           $ref: '#/components/responses/E429'
+      description: Answers 404 until the discovery flag is turned on, after the CA's opinion on decision 1.
   /public/restaurants/{slug}:
     get:
       operationId: getPublicRestaurant
@@ -6911,6 +7004,7 @@ paths:
         required: true
         schema:
           type: string
+          pattern: ^[a-z0-9]+(-[a-z0-9]+)*$
       responses:
         '200':
           description: Success
@@ -6930,7 +7024,7 @@ paths:
                   message:
                     type: string
                   data:
-                    $ref: '#/components/schemas/PublicRestaurant'
+                    $ref: '#/components/schemas/PublicRestaurantPage'
                   timestamp:
                     type: string
                     format: date-time
@@ -6957,6 +7051,13 @@ paths:
         required: true
         schema:
           type: string
+          pattern: ^[a-z0-9]+(-[a-z0-9]+)*$
+      - name: branchId
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
       responses:
         '200':
           description: Success
@@ -7003,6 +7104,7 @@ paths:
         required: true
         schema:
           type: string
+          pattern: ^[a-z0-9]+(-[a-z0-9]+)*$
       - $ref: '#/components/parameters/Cursor'
       - $ref: '#/components/parameters/Limit'
       responses:
@@ -12734,6 +12836,7 @@ components:
           description: Staff only. Customers send tableSessionId.
         deliveryAddress:
           $ref: '#/components/schemas/DeliveryAddress'
+          description: 'For DELIVERY: typed by staff, or by the customer at checkout'
     OrderLine:
       type: object
       required:
@@ -13657,6 +13760,7 @@ components:
           type: string
         authorName:
           type: string
+          description: First name only
         createdAt:
           type: string
           format: date-time
@@ -13667,8 +13771,11 @@ components:
       properties:
         rating:
           type: integer
+          minimum: 1
+          maximum: 5
         body:
           type: string
+          maxLength: 1000
     Role:
       type: object
       required:
@@ -13741,8 +13848,10 @@ components:
         id:
           type: string
           format: uuid
+          readOnly: true
         label:
           type: string
+          maxLength: 40
         address:
           $ref: '#/components/schemas/Address'
     Session:
@@ -14320,8 +14429,27 @@ components:
     Tracking:
       type: object
       required:
+      - id
+      - number
       - status
+      - fulfilment
+      - restaurantName
+      - slug
+      - branchName
+      - steps
+      - lines
+      - total
+      - paid
+      - due
+      - canPayOnline
+      - canReview
+      - createdAt
       properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: string
         status:
           type: string
           enum:
@@ -14336,11 +14464,70 @@ components:
           - CANCELLED
           - REJECTED
           - REFUNDED
+        statusReason:
+          type: string
+        fulfilment:
+          type: string
+          enum:
+          - DINE_IN
+          - TAKEAWAY
+          - DELIVERY
+        restaurantName:
+          type: string
+        slug:
+          type: string
+        branchName:
+          type: string
+        tableLabel:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/TrackingStep'
+          description: Each status the order has reached, oldest first
+        lines:
+          type: array
+          items:
+            type: object
+            required:
+            - name
+            - quantity
+            - total
+            properties:
+              name:
+                type: string
+              quantity:
+                type: integer
+              total:
+                $ref: '#/components/schemas/Paise'
+        total:
+          $ref: '#/components/schemas/Paise'
+        paid:
+          $ref: '#/components/schemas/Paise'
+        due:
+          $ref: '#/components/schemas/Paise'
+          description: Still to pay, at the counter or online
+        canPayOnline:
+          type: boolean
+        canCancel:
+          type: boolean
+        version:
+          type: integer
         promisedAt:
           type: string
           format: date-time
         partnerName:
           type: string
+        receiptUrl:
+          type: string
+          description: Once the bill is paid
+        canReview:
+          type: boolean
+        review:
+          $ref: '#/components/schemas/Review'
     Transfer:
       type: object
       required:
@@ -14917,3 +15104,164 @@ components:
           type: integer
         problems:
           type: integer
+    PublicBranch:
+      type: object
+      required:
+      - id
+      - name
+      - line1
+      - city
+      - pinCode
+      - open
+      - takeaway
+      - delivery
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        line1:
+          type: string
+        city:
+          type: string
+        pinCode:
+          $ref: '#/components/schemas/PinCode'
+        open:
+          type: boolean
+          description: Taking orders now
+        takeaway:
+          type: boolean
+        delivery:
+          type: boolean
+          description: Delivers to some PIN codes; the checkout says whether yours is one
+    PublicRestaurantPage:
+      type: object
+      required:
+      - slug
+      - name
+      - cuisines
+      - ratingCount
+      - branches
+      - payOnline
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        logoUrl:
+          type: string
+        cuisines:
+          type: array
+          items:
+            type: string
+        rating:
+          type: number
+        ratingCount:
+          type: integer
+        branches:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicBranch'
+        payOnline:
+          type: boolean
+          description: Takeaway and delivery orders can be paid online, into the restaurant's own Razorpay account
+    CustomerOrder:
+      type: object
+      required:
+      - id
+      - number
+      - status
+      - fulfilment
+      - total
+      - createdAt
+      - restaurantName
+      - slug
+      - branchName
+      - reviewed
+      - items
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: string
+        status:
+          type: string
+          enum:
+          - CREATED
+          - CONFIRMED
+          - ACCEPTED
+          - PREPARING
+          - READY
+          - OUT_FOR_DELIVERY
+          - DELIVERED
+          - COMPLETED
+          - CANCELLED
+          - REJECTED
+          - REFUNDED
+        fulfilment:
+          type: string
+          enum:
+          - DINE_IN
+          - TAKEAWAY
+          - DELIVERY
+        total:
+          $ref: '#/components/schemas/Paise'
+        createdAt:
+          type: string
+          format: date-time
+        restaurantName:
+          type: string
+        slug:
+          type: string
+        branchName:
+          type: string
+        reviewed:
+          type: boolean
+        items:
+          type: integer
+    TrackingStep:
+      type: object
+      required:
+      - status
+      - at
+      properties:
+        status:
+          type: string
+          enum:
+          - CREATED
+          - CONFIRMED
+          - ACCEPTED
+          - PREPARING
+          - READY
+          - OUT_FOR_DELIVERY
+          - DELIVERED
+          - COMPLETED
+          - CANCELLED
+          - REJECTED
+          - REFUNDED
+        at:
+          type: string
+          format: date-time
+    OrderPayment:
+      type: object
+      required:
+      - paymentId
+      - url
+      - amount
+      - expiresAt
+      description: Razorpay's hosted page for paying an order, on the restaurant's own account. Razorpay sends the
+        payer back to the order page; the order shows paid once Razorpay's signed webhook arrives.
+      properties:
+        paymentId:
+          type: string
+          format: uuid
+        url:
+          type: string
+          format: uri
+        amount:
+          $ref: '#/components/schemas/Paise'
+        expiresAt:
+          type: string
+          format: date-time

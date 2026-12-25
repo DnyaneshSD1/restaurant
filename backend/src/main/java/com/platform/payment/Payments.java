@@ -310,6 +310,11 @@ class Payments {
                 "users", memberships.usersWith(jdbc, owed.branchId(), "payment.refund"), "data", Map.of("amount", money(r.amount()), "place", owed.label(), "reason", reason))));
     }
 
+    /** A customer's online payment is waiting at Razorpay. */
+    void started(UUID tenantId, UUID paymentId, BillPayments.Owed owed) {
+        publish(tenantId, "PaymentStarted", paymentId, owed, null);
+    }
+
     private void publish(UUID tenantId, String type, UUID paymentId, BillPayments.Owed owed, Map<String, Object> extra) {
         Map<String, Object> payload = new LinkedHashMap<>(Map.of("paymentId", paymentId, "billId", owed.billId(), "branchId", owed.branchId()));
         if (extra != null) {
@@ -358,7 +363,7 @@ class Payments {
     }
 
     private static final String PAYMENT = """
-            SELECT p.id, p.bill_id, b.branch_id, b.label, p.method, p.amount_paise, p.refunded_paise, p.status, p.provider_payment_ref IS NOT NULL OR p.method = 'PAYMENT_LINK',
+            SELECT p.id, p.bill_id, b.branch_id, b.label, p.method, p.amount_paise, p.refunded_paise, p.status, p.provider_payment_ref IS NOT NULL OR p.method IN ('PAYMENT_LINK','ONLINE'),
                    CASE WHEN p.status = 'PENDING' THEN p.link_url END, p.failure_reason, u.full_name, p.created_at, p.captured_at
               FROM payment p JOIN bill b ON b.tenant_id = p.tenant_id AND b.id = p.bill_id
               LEFT JOIN membership m ON m.tenant_id = p.tenant_id AND m.id = p.taken_by LEFT JOIN user_account u ON u.id = m.user_id\s""";

@@ -11,3 +11,9 @@ build/
 dist/
 playwright-report/
 test-results/
+
+# Mobile signing and machine-local settings: never committed.
+mobile/android/key.properties
+*.jks
+*.keystore
+mobile/ios/Flutter/Local.xcconfig

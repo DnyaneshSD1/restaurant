@@ -1,16 +1,12 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/money.dart';
+import '../../core/open_link.dart';
 import '../../core/theme/tokens.dart';
 import 'live.dart';
 import 'models.dart';
 import 'work_screen.dart';
-
-/// Opens a phone call or the map app. Tests swap it for a fake.
-@visibleForTesting
-Future<bool> Function(Uri) openLink = (uri) => launchUrl(uri, mode: LaunchMode.externalApplication);
 
 const _moves = {'OUT_FOR_DELIVERY': 'Picked up', 'DELIVERED': 'Delivered'};
 
@@ -68,7 +64,7 @@ class _DeliveryCardState extends State<DeliveryCard> {
   }
 
   Future<void> _open(Uri uri) async {
-    if (!await openLink(uri) && mounted) showProblem(context, 'This phone cannot open that.');
+    if (!await openOutside(uri) && mounted) showProblem(context, 'This phone cannot open that.');
   }
 
   @override
