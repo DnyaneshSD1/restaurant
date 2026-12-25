@@ -10,10 +10,39 @@ Updated 25 December 2026. A feature is complete only when its backend, frontend,
 | 4. Kitchen, waiter, billing and live updates | Complete |
 | 5. Inventory, purchasing and delivery | Complete |
 | 6. Subscriptions and payments | Complete |
-| 7. Customer experience | Built and tested. Closes when CI passes and the apps are in the stores |
-| 8. Third-party integrations | Next |
+| 7. Customer experience | Complete, except the store listings, which need your developer accounts |
+| 8. Third-party integrations | Built and tested. Closes when CI passes |
+| 9. Analytics and AI | Next |
 
-Phase 7's exit test is "the customer app is in both stores; QR scan to placed order takes under a minute". The second half runs in the browser journey `customer.spec.ts`, which times a new guest from opening the table code to a placed order, including the code sent to their phone: about 5 to 9 seconds here, and the test fails above a minute. The first half needs Apple and Google developer accounts and signing keys, which only the business can create (see "Needed from outside"). The apps are built and tested, and the store configuration is in place, but they have not been submitted.
+Phase 8 had no exit test of its own in the brief. Its requirements were taken from section H: orders received where official APIs permit, items matched, availability and status synchronised where supported, external references kept, no duplicates, webhook retries, integration logs, failures handled gracefully, and the restaurant working when an integration is unavailable. Each is covered in `integration/DeliveryAppTest`, using a test-only adapter in place of an approved one, and `logistics/BorzoTest`, against a Borzo stand-in that follows Borzo's public documentation.
+
+## Phase 8
+
+| Feature | Backend | Web | Apps |
+|---|---|---|---|
+| Typing in an order from Zomato, Swiggy or another app's tablet: once per order ID, no GST, paid, collected by the app's rider | Done | Done | Shown by app and order ID |
+| Connecting a branch to Zomato, Swiggy or a middleware | Waits for approval: no adapter yet | Done, says so | Not planned |
+| Matching the app's items to dishes and sizes | Done | Done | Not planned |
+| Receiving an app's orders: signed, kept once, retried until items are matched, staff told | Done, through an adapter | Shown in history | Shown |
+| Telling the app an order's status and a dish sold out or back, in order, retried | Done, through an adapter | Shown in history | Not planned |
+| Connection history | Done | Done | Not planned |
+| Super Admin: which restaurants asked for which app, and who uses Borzo | Done | Done | Not planned |
+| Borzo: connecting the restaurant's own account | Done | Done | Not planned |
+| Borzo: quote and book a rider for a paid order, cancel it | Done | Done | Not planned |
+| Borzo: courier, tracking page, and the order moved by Borzo's signed callbacks | Done | Done | Not planned |
+
+Decisions in this phase:
+
+- **No Zomato or Swiggy adapter yet**, as you chose. Their POS APIs are given only to approved partners and their documents are not public, so writing one now would be guessing. The framework, connections, menu matching and logs are ready; an adapter is added when an app approves the platform and shares its documents. UrbanPiper's public POS API was the other option (decision 10's fallback) and remains available if approval is slow.
+- **Orders from an app are typed in meanwhile**, on every plan, because it is order entry rather than a connection. They are takeaways collected by the app's rider, carry no GST (the app pays it under section 9(5)) and count as paid, so they get no bill here.
+- **Borzo was chosen as the first rider service** because its API is publicly documented. Each restaurant uses its own Borzo account, as with Razorpay (decision 2).
+- **Borzo riders carry only paid orders.** Cash collected by a Borzo rider would be paid out by Borzo later and need matching; that is left for when someone needs it.
+- **The person who books is the pickup contact**: branches have no phone number of their own, so the rider calls the person who booked.
+- **The Borzo partner on the dispatch list cannot be assigned by hand**, so Borzo always knows about a Borzo delivery.
+
+## Phase 7
+
+Phase 7's exit test was "the customer app is in both stores; QR scan to placed order takes under a minute". The second half runs in the browser journey `customer.spec.ts`, which times a new guest from opening the table code to a placed order, including the code sent to their phone: about 5 to 9 seconds here, and the test fails above a minute. The first half needs Apple and Google developer accounts and signing keys, which only the business can create (see "Needed from outside"). The apps are built and tested, and the store configuration is in place, but they have not been submitted.
 
 ## Phase 7
 
@@ -139,11 +168,11 @@ Decisions in this phase:
 
 | Where | Count | What |
 |---|---|---|
-| Database | 132 | Isolation, order rules, money, stock ledger and cost, purchasing, transfers, delivery, bills, invoices, payments and links, refunds, the register, subscription invoices, Razorpay tokens, message queue, saved addresses, order history, reviews, reserved slugs |
-| Backend | 218 | Over HTTP with real PostgreSQL and Redis; the live path with an in-process Kafka and a real WebSocket; Razorpay through a stand-in server |
-| Web | 149 | Screens, the live connection, the client, server reads and app-link files |
-| Browser, end to end | 12 journeys at 2 sizes | Real website, API, Kafka and WebSocket, with accessibility checks; the QR journey is timed |
-| Mobile | 78 | Client, session, sign-in, work, kitchen, deliveries, stock, bills, live and customer screens, with large text in both themes |
+| Database | 145 | Isolation, order rules, money, stock ledger and cost, purchasing, transfers, delivery, bills, invoices, payments and links, refunds, the register, subscription invoices, Razorpay tokens, message queue, saved addresses, order history, reviews, reserved slugs, delivery-app orders and connections, Borzo accounts and bookings |
+| Backend | 226 | Over HTTP with real PostgreSQL and Redis; the live path with an in-process Kafka and a real WebSocket; Razorpay and Borzo through stand-in servers; delivery apps through a test-only adapter |
+| Web | 159 | Screens, the live connection, the client, server reads and app-link files |
+| Browser, end to end | 13 journeys at 2 sizes | Real website, API, Kafka and WebSocket, with accessibility checks; the QR journey is timed |
+| Mobile | 79 | Client, session, sign-in, work, kitchen, deliveries, stock, bills, live and customer screens, with large text in both themes |
 
 ## Needed from outside
 
@@ -151,11 +180,13 @@ Decisions in this phase:
 2. **An email provider** (SMTP settings) and a sending domain.
 3. **An S3 bucket** and, ideally, a CDN address for pictures.
 4. **A Firebase project** for phone notifications. The apps register devices (`PUT /me/devices`), but nothing is pushed until the project's keys are set; notices appear in the app and on the web meanwhile.
-5. A chartered accountant's opinion on discovery and GST, the invoice layout, GST on delivery fees, and the SAC code and wording of subscription invoices (997331 for now). Zomato and Swiggy partner access.
+5. A chartered accountant's opinion on discovery and GST, the invoice layout, GST on delivery fees, the SAC code and wording of subscription invoices (997331 for now), and the treatment of delivery-app orders (no GST charged by the restaurant, section 9(5)).
 6. **The platform's own Razorpay account**, for subscription payments: its key, secret and a webhook to `/api/v1/webhooks/platform/razorpay`. Until then invoices are paid by bank transfer.
 7. **Razorpay partner registration** (a Technology Partner application), so restaurants can connect their own accounts. Once it exists, check in Razorpay's test mode that a partner token may create the per-restaurant webhook (`POST /v2/accounts/{id}/webhooks`); the documentation implies it, and the app says so plainly if it cannot.
 8. **The platform's GSTIN, legal name and address** for subscription invoices.
 9. **An Apple Developer account and a Google Play developer account**, with the app names, icons, privacy details and screenshots the stores ask for. Then an Android upload key, the Play app signing fingerprint (`ANDROID_APP_CERT_SHA256`) and the Apple team ID (`APPLE_APP_ID`), and the website's final address for app links.
+10. **Zomato and Swiggy approval as integration partners**, and their API documents. An adapter is written for each once they arrive. Alternatively, an UrbanPiper agreement, whose API is public.
+11. **A Borzo business account** in Borzo's test environment, to watch the first real quote, booking and callbacks before restaurants use it live.
 
 ## Known limits and debt
 
@@ -176,5 +207,8 @@ Decisions in this phase:
 - On iOS, the staff app needs `APP_BUNDLE_ID` set in `Local.xcconfig`; there is no separate Xcode scheme for it.
 - There is no screen for hiding a review; it can be done in the database.
 - Discovery is off, as agreed. Distance search uses a branch's map position, which no screen sets yet.
+- Borzo has been reached only through the stand-in, built from its public documentation. Its documentation does not say whether one callback address serves a whole account; the app assumes it does.
+- A Borzo rider cannot collect cash here, and Borzo's charges are recorded per booking but not yet matched against Borzo's invoices.
+- Delivery-app orders are priced from the restaurant's own menu; the app's own price and commission are not recorded, so reports show menu prices for them.
 - Proration counts whole days left and ignores the hours, in the restaurant's favour.
 - Password, lockout and privacy rules need a security review before a pilot.

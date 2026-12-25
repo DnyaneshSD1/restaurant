@@ -168,6 +168,11 @@ class Dispatch implements DeliveryDesk, OrderHooks {
         });
     }
 
+    /** One delivery as dispatch sees it. Within the caller's tenant transaction. */
+    Optional<Delivery> one(Actor actor, UUID orderId) {
+        return merge(orders.deliveries(actor, null, List.of(orderId))).stream().findFirst();
+    }
+
     Delivery assign(Actor actor, UUID orderId, UUID partnerId) {
         return transactions.in(actor.tenant(), () -> {
             String[] kind = orders.kindOf(orderId).orElseThrow(ApiException::notFound);
@@ -179,16 +184,22 @@ class Dispatch implements DeliveryDesk, OrderHooks {
             if (Set.of("DELIVERED", "COMPLETED", "CANCELLED", "REJECTED", "REFUNDED").contains(kind[2])) {
                 throw new ApiException(ErrorCode.ILLEGAL_TRANSITION, "This order is " + kind[2].toLowerCase().replace('_', ' ') + ".");
             }
-            record P(String name, UUID memberId, UUID userId, boolean active) {}
+            record P(String name, UUID memberId, UUID userId, boolean active, String provider) {}
             P partner = jdbc.sql("""
-                    SELECT p.name, p.membership_id, m.user_id, p.is_active FROM delivery_partner p LEFT JOIN membership m ON m.tenant_id = p.tenant_id AND m.id = p.membership_id
-                     WHERE p.tenant_id = current_tenant() AND p.id = ?""").param(partnerId).query((r, n) -> new P(r.getString(1), r.getObject(2, UUID.class), r.getObject(3, UUID.class), r.getBoolean(4))).optional()
+                    SELECT p.name, p.membership_id, m.user_id, p.is_active, p.provider FROM delivery_partner p LEFT JOIN membership m ON m.tenant_id = p.tenant_id AND m.id = p.membership_id
+                     WHERE p.tenant_id = current_tenant() AND p.id = ?""").param(partnerId).query((r, n) -> new P(r.getString(1), r.getObject(2, UUID.class), r.getObject(3, UUID.class), r.getBoolean(4), r.getString(5))).optional()
                     .orElseThrow(() -> ApiException.field("partnerId", "Choose someone from the list."));
+            if ("Borzo".equals(partner.provider())) {
+                throw ApiException.field("partnerId", "Book a Borzo rider with the Borzo button, so Borzo knows.");
+            }
             if (!partner.active()) {
                 throw ApiException.field("partnerId", partner.name() + " is switched off.");
             }
             if (partner.memberId() != null && !memberships.has(jdbc, partner.memberId(), branch, "delivery.perform")) {
                 throw ApiException.field("partnerId", partner.name() + " cannot deliver from this branch now.");
+            }
+            if (jdbc.sql("SELECT logistics_account_id IS NOT NULL OR booking_key IS NOT NULL FROM delivery WHERE tenant_id = current_tenant() AND order_id = ?").param(orderId).query(Boolean.class).optional().orElse(false)) {
+                throw new ApiException(ErrorCode.CONFLICT, "A Borzo rider is booked for this order. Cancel that booking first.");
             }
             int changed = jdbc.sql("UPDATE delivery SET partner_id = ?, assigned_at = now() WHERE tenant_id = current_tenant() AND order_id = ? AND picked_up_at IS NULL").param(partnerId).param(orderId).update();
             if (changed == 0) {
@@ -282,24 +293,33 @@ class Dispatch implements DeliveryDesk, OrderHooks {
         if (found.isEmpty()) {
             return List.of();
         }
-        record Row(UUID partnerId, String partnerName, Instant assignedAt, Instant promisedAt, Instant pickedUpAt, Instant deliveredAt, String zone) {}
+        record Row(UUID partnerId, String partnerName, Instant assignedAt, Instant promisedAt, Instant pickedUpAt, Instant deliveredAt, String zone,
+                   String provider, String providerStatus, Long providerFee, String trackingUrl, String courierName, String courierPhone, boolean booking) {}
         Map<UUID, Row> rows = new HashMap<>();
+        boolean rider = jdbc.sql("SELECT EXISTS (SELECT 1 FROM logistics_account WHERE tenant_id = current_tenant() AND status = 'ACTIVE')").query(Boolean.class).single();
         jdbc.sql("""
-                SELECT d.order_id, d.partner_id, p.name, d.assigned_at, d.promised_at, d.picked_up_at, d.delivered_at, z.name FROM delivery d
+                SELECT d.order_id, d.partner_id, p.name, d.assigned_at, d.promised_at, d.picked_up_at, d.delivered_at, z.name,
+                       a.provider, d.provider_status, d.provider_fee_paise, d.tracking_url, d.courier_name, d.courier_phone, d.booking_key IS NOT NULL
+                  FROM delivery d LEFT JOIN logistics_account a ON a.tenant_id = d.tenant_id AND a.id = d.logistics_account_id
                   LEFT JOIN delivery_partner p ON p.tenant_id = d.tenant_id AND p.id = d.partner_id LEFT JOIN delivery_zone z ON z.tenant_id = d.tenant_id AND z.id = d.zone_id
                  WHERE d.tenant_id = current_tenant() AND d.order_id = ANY(?::uuid[])""").param(found.stream().map(o -> o.id().toString()).toArray(String[]::new)).query(r -> {
                     rows.put(r.getObject(1, UUID.class), new Row(r.getObject(2, UUID.class), r.getString(3), at(r.getObject(4, OffsetDateTime.class)), at(r.getObject(5, OffsetDateTime.class)),
-                            at(r.getObject(6, OffsetDateTime.class)), at(r.getObject(7, OffsetDateTime.class)), r.getString(8)));
+                            at(r.getObject(6, OffsetDateTime.class)), at(r.getObject(7, OffsetDateTime.class)), r.getString(8), r.getString(9), r.getString(10), (Long) r.getObject(11),
+                            r.getString(12), r.getString(13), r.getString(14), r.getBoolean(15)));
                 });
         return found.stream().map(o -> {
-            Row d = Optional.ofNullable(rows.get(o.id())).orElse(new Row(null, null, null, null, null, null, null));
+            Row d = Optional.ofNullable(rows.get(o.id())).orElse(new Row(null, null, null, null, null, null, null, null, null, null, null, null, null, false));
+            boolean paid = !"UNPAID".equals(o.paymentStatus());
+            boolean canBook = rider && paid && d.provider() == null && !d.booking() && d.pickedUpAt() == null && rows.containsKey(o.id())
+                    && !Set.of("DELIVERED", "COMPLETED", "CANCELLED", "REJECTED", "REFUNDED").contains(o.status());
             Map<String, Object> a = new LinkedHashMap<>(o.address());
             String zone = Optional.ofNullable((String) a.remove("zone")).orElse(d.zone());
             String name = (String) a.get("name");
             String phone = (String) a.get("phone");
             return new Delivery(o.id(), o.id(), o.number(), o.branchId(), o.branchName(), o.status(), zone, name, phone, a, (String) a.get("landmark"), o.notes(),
                     o.items().stream().map(i -> new Item(i.name(), i.quantity())).toList(), o.total(), "UNPAID".equals(o.paymentStatus()) ? o.total() : 0,
-                    d.partnerId(), d.partnerName(), d.assignedAt(), d.promisedAt(), d.pickedUpAt(), d.deliveredAt(), o.version(), o.allowedNext());
+                    d.partnerId(), d.partnerName(), d.assignedAt(), d.promisedAt(), d.pickedUpAt(), d.deliveredAt(), o.version(), o.allowedNext(),
+                    d.provider(), d.providerStatus(), d.providerFee(), d.trackingUrl(), d.courierName(), d.courierPhone(), canBook);
         }).toList();
     }
 

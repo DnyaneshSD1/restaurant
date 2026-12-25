@@ -4,6 +4,7 @@ import { expect, test } from 'vitest';
 import { branch, manager, mockApi, order, plan, publicMenu, renderAt, waiter } from '~/test-utils';
 import { NewOrder } from './new-order';
 import { Orders } from './orders';
+import { place } from './shared';
 
 const quote = { subtotal: 18000, discount: 0, tax: 900, delivery: 0, total: 18900, unavailable: [] as string[] };
 const t1 = { id: 'tb1', branchId: 'b1', label: 'T1', seats: 4, active: true };
@@ -103,4 +104,35 @@ test('a phone order for delivery needs a full address, and the zone fee shows be
   await userEvent.click(screen.getByRole('button', { name: 'Send to the kitchen' }));
   await expect.poll(() => calls.find((c) => c.path === '/orders' && c.method === 'POST')?.body).toEqual({ branchId: 'b1', fulfilment: 'DELIVERY',
     deliveryAddress: { name: 'Asha Rao', phone: '+919876500001', line1: '4 Lake View Road', city: 'Bengaluru', pinCode: '560038' }, lines: [{ menuItemId: 'dal', addonIds: [], quantity: 1 }] });
+});
+
+test('an order from a delivery app is typed in with its order ID, without GST', async () => {
+  const calls = mockApi({ ...shop, 'POST /partner-orders': { status: 201, data: { ...order, source: 'ZOMATO', externalRef: 'ZOM-5521', fulfilment: 'TAKEAWAY', tableLabel: undefined } }, 'GET /orders': { data: [] } });
+  renderAt(<NewOrder />);
+  await userEvent.selectOptions(await screen.findByLabelText('For'), 'APP:ZOMATO');
+  await userEvent.click(await screen.findByRole('button', { name: 'Add Dal' }));
+  const send = screen.getByRole('button', { name: 'Send to the kitchen' });
+  expect(screen.getByText("Enter Zomato's order ID.")).toBeTruthy();
+  expect(send).toHaveProperty('disabled', true);
+  expect(screen.getByText('Paid on the app, which also pays the GST. Its rider collects it.')).toBeTruthy();
+  await userEvent.type(screen.getByLabelText("Zomato's order ID"), 'ZOM-5521');
+  expect(screen.getByText('Menu prices').parentElement?.textContent).toBe('Menu prices₹180.00');
+  await userEvent.click(send);
+  expect(await screen.findByText('Went to /restaurant/orders')).toBeTruthy();
+  expect(calls.find((c) => c.path === '/partner-orders')?.body).toEqual({ branchId: 'b1', provider: 'ZOMATO', externalRef: 'ZOM-5521', lines: [{ menuItemId: 'dal', addonIds: [], quantity: 1 }] });
+  expect(calls.some((c) => c.path === '/orders/quote')).toBe(false);
+});
+
+test('another app needs its name', async () => {
+  mockApi({ ...shop, 'GET /orders': { data: [] } });
+  renderAt(<NewOrder />);
+  await userEvent.selectOptions(await screen.findByLabelText('For'), 'APP:OTHER_PARTNER');
+  await userEvent.type(screen.getByLabelText("The app's order ID"), 'MP-1');
+  expect(screen.getByText('Name the app.')).toBeTruthy();
+});
+
+test('a delivery app order is named by the app and its order ID', () => {
+  expect(place({ ...order, source: 'SWIGGY', externalRef: 'SW-9', fulfilment: 'TAKEAWAY', tableLabel: undefined })).toBe('Swiggy SW-9');
+  expect(place({ ...order, source: 'OTHER_PARTNER', externalRef: 'MP-1', collectedBy: 'magicpin rider', fulfilment: 'TAKEAWAY', tableLabel: undefined })).toBe('magicpin MP-1');
+  expect(place(order)).toBe('Table T4');
 });

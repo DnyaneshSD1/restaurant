@@ -1549,7 +1549,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Orders and updates from a delivery platform */
+        /**
+         * Orders and updates from a delivery platform
+         * @description Signed by the app, in the app's own format, read by that app's adapter. Answers 404 while no adapter is installed or the connection is not active.
+         */
         post: operations["deliveryWebhook"];
         delete?: never;
         options?: never;
@@ -1864,10 +1867,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Delivery platform connections */
+        /** Connections to delivery apps */
         get: operations["listConnections"];
         put?: never;
-        /** Connect a platform */
+        /**
+         * Ask to connect a branch to a delivery app
+         * @description The connection waits for approval until the platform has an approved adapter for the app. Nothing is sent to the app until then.
+         */
         post: operations["createConnection"];
         delete?: never;
         options?: never;
@@ -1882,7 +1888,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Platform items matched to the menu */
+        get: operations["listIntegrationItems"];
         /** Map platform items to the menu */
         put: operations["mapItems"];
         post?: never;
@@ -2919,6 +2926,153 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/integrations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Withdraw a connection request or end a connection */
+        delete: operations["deleteIntegration"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/partner-orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Type in an order taken on a delivery app's tablet */
+        post: operations["recordPartnerOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/logistics/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Connected rider services */
+        get: operations["listLogisticsAccounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/logistics/accounts/borzo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Connect the restaurant's own Borzo account
+         * @description The token and callback key are sealed and never shown again. Replaces an earlier connection.
+         */
+        put: operations["connectBorzo"];
+        post?: never;
+        /** Disconnect Borzo */
+        delete: operations["disconnectBorzo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/deliveries/{orderId}/borzo/quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What Borzo charges to carry this order now */
+        post: operations["quoteBorzo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/deliveries/{orderId}/borzo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Book a Borzo rider for this order
+         * @description Only for paid orders: Borzo riders here do not collect cash. The rider moves the order to out for delivery and delivered through Borzo's signed callbacks.
+         */
+        post: operations["bookBorzo"];
+        /** Cancel the Borzo rider */
+        delete: operations["cancelBorzo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/borzo/{publicId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Borzo's callbacks for one restaurant's account
+         * @description Checked against that account's callback key (X-DV-Signature, HMAC-SHA256 of the body, hex). Kept once by the hash of the body.
+         */
+        post: operations["borzoCallback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/integrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Delivery app requests and rider services across restaurants */
+        get: operations["adminIntegrations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3137,14 +3291,24 @@ export interface components {
         };
         Connection: {
             /** Format: uuid */
-            id?: string;
+            readonly id?: string;
             /** Format: uuid */
             branchId: string;
+            readonly branchName?: string;
             /** @enum {string} */
             provider: "ZOMATO" | "SWIGGY" | "MIDDLEWARE";
+            /** @description The restaurant's ID on the app, as the app shows it */
             outletRef: string;
             /** @enum {string} */
-            status?: "AWAITING_APPROVAL" | "ACTIVE" | "PAUSED";
+            readonly status?: "AWAITING_APPROVAL" | "ACTIVE" | "PAUSED";
+            /** @description False until the platform has an approved adapter for this app; the connection waits until then */
+            readonly adapterInstalled?: boolean;
+            /** @description Given to the app once the connection is active */
+            readonly webhookUrl?: string;
+            readonly mappedItems?: number;
+            /** Format: date-time */
+            readonly requestedAt?: string;
+            readonly problem?: string;
         };
         Consent: {
             purpose: string;
@@ -3204,6 +3368,18 @@ export interface components {
             /** @description The order's version, for moving it */
             version: number;
             allowedNext: string[];
+            /**
+             * @description Set when a rider service carries it
+             * @enum {string}
+             */
+            provider?: "BORZO";
+            providerStatus?: string;
+            providerFee?: components["schemas"]["Paise"];
+            trackingUrl?: string;
+            courierName?: string;
+            courierPhone?: string;
+            /** @description A connected rider service can take it now */
+            canBookRider?: boolean;
         };
         DeliveryAssign: {
             /** Format: uuid */
@@ -3388,6 +3564,7 @@ export interface components {
             menuItemId: string;
             /** Format: uuid */
             variantId?: string;
+            readonly name?: string;
         };
         ItemSales: {
             /** Format: uuid */
@@ -3631,6 +3808,10 @@ export interface components {
             /** @description 1 is a rush order */
             priority?: number;
             deliveryDetails?: components["schemas"]["OrderDelivery"];
+            /** @description A delivery app's order ID */
+            externalRef?: string;
+            /** @description Whose rider collects it, for a delivery app's order */
+            collectedBy?: string;
         };
         OrderEvent: {
             seq: number;
@@ -4673,6 +4854,65 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
         };
+        /** @description An order taken on a delivery app's tablet, typed in so the kitchen and stock see it. The app's rider collects it; the app collected the money and pays the GST. */
+        PartnerOrderInput: {
+            /** Format: uuid */
+            branchId: string;
+            /** @enum {string} */
+            provider: "ZOMATO" | "SWIGGY" | "OTHER_PARTNER";
+            /** @description For OTHER_PARTNER: the app, such as magicpin */
+            platformName?: string;
+            /** @description The app's order ID. The same ID twice gives the same order. */
+            externalRef: string;
+            notes?: string;
+            lines: components["schemas"]["OrderLineInput"][];
+        };
+        LogisticsAccount: {
+            /** @enum {string} */
+            provider: "BORZO";
+            /** @enum {string} */
+            mode: "test" | "live";
+            /** @enum {string} */
+            status: "ACTIVE" | "DISABLED";
+            /** @description Paste into the rider service's settings, with delivery callbacks on */
+            callbackUrl: string;
+            /** Format: date-time */
+            connectedAt: string;
+            problem?: string;
+        };
+        LogisticsConnect: {
+            /** @description The API token from the restaurant's Borzo account */
+            token: string;
+            /** @description The callback secret key from the same page */
+            callbackSecret: string;
+            /** @enum {string} */
+            mode: "test" | "live";
+        };
+        RiderQuote: {
+            /** @enum {string} */
+            provider: "BORZO";
+            fee: components["schemas"]["Paise"];
+            vehicle?: string;
+        };
+        AdminIntegrations: {
+            connections: {
+                restaurantName: string;
+                branchName: string;
+                provider: string;
+                outletRef: string;
+                status: string;
+                /** Format: date-time */
+                requestedAt: string;
+            }[];
+            riders: {
+                restaurantName: string;
+                provider: string;
+                mode: string;
+                status: string;
+                /** Format: date-time */
+                connectedAt: string;
+            }[];
+        };
     };
     responses: {
         /** @description The request could not be read */
@@ -4740,6 +4980,15 @@ export interface components {
         };
         /** @description Too many attempts. See Retry-After */
         E429: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description A service the request needs did not answer; nothing was changed. Try again. */
+        E503: {
             headers: {
                 [name: string]: unknown;
             };
@@ -9555,7 +9804,6 @@ export interface operations {
                     };
                 };
             };
-            400: components["responses"]["E400"];
             401: components["responses"]["E401"];
             402: components["responses"]["E402"];
             403: components["responses"]["E403"];
@@ -9574,7 +9822,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Success */
+            /** @description Requested */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -9598,6 +9846,39 @@ export interface operations {
             422: components["responses"]["E422"];
         };
     };
+    listIntegrationItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["ItemMapping"][];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+        };
+    };
     mapItems: {
         parameters: {
             query?: never;
@@ -9613,13 +9894,20 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Done */
+            /** @description Success */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Empty"];
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["ItemMapping"][];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
                 };
             };
             400: components["responses"]["E400"];
@@ -9627,7 +9915,6 @@ export interface operations {
             402: components["responses"]["E402"];
             403: components["responses"]["E403"];
             404: components["responses"]["E404"];
-            409: components["responses"]["E409"];
             422: components["responses"]["E422"];
         };
     };
@@ -9655,15 +9942,14 @@ export interface operations {
                         success: boolean;
                         message: string;
                         data: components["schemas"]["SyncEntry"][];
-                        /** @description Absent or null on the last page. */
-                        nextCursor?: string | null;
                         /** Format: date-time */
                         timestamp: string;
                         correlationId: string;
+                        /** @description Absent or null on the last page. */
+                        nextCursor?: string | null;
                     };
                 };
             };
-            400: components["responses"]["E400"];
             401: components["responses"]["E401"];
             402: components["responses"]["E402"];
             403: components["responses"]["E403"];
@@ -11969,6 +12255,353 @@ export interface operations {
             };
             401: components["responses"]["E401"];
             402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+        };
+    };
+    deleteIntegration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: null;
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+        };
+    };
+    recordPartnerOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PartnerOrderInput"];
+            };
+        };
+        responses: {
+            /** @description Recorded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["Order"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            409: components["responses"]["E409"];
+            422: components["responses"]["E422"];
+        };
+    };
+    listLogisticsAccounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["LogisticsAccount"][];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+        };
+    };
+    connectBorzo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LogisticsConnect"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["LogisticsAccount"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            422: components["responses"]["E422"];
+        };
+    };
+    disconnectBorzo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: null;
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            409: components["responses"]["E409"];
+        };
+    };
+    quoteBorzo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["RiderQuote"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            409: components["responses"]["E409"];
+            422: components["responses"]["E422"];
+            503: components["responses"]["E503"];
+        };
+    };
+    bookBorzo: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Made by the client once per action and reused on retry. A repeat returns the first result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["Delivery"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            409: components["responses"]["E409"];
+            422: components["responses"]["E422"];
+            503: components["responses"]["E503"];
+        };
+    };
+    cancelBorzo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["Delivery"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            409: components["responses"]["E409"];
+            503: components["responses"]["E503"];
+        };
+    };
+    borzoCallback: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-DV-Signature": string;
+            };
+            path: {
+                publicId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: null;
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            404: components["responses"]["E404"];
+        };
+    };
+    adminIntegrations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["AdminIntegrations"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            401: components["responses"]["E401"];
             403: components["responses"]["E403"];
         };
     };

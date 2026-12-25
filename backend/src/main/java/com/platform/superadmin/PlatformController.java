@@ -62,6 +62,11 @@ class PlatformController {
         return ApiResponse.ok("OK", platform.overview());
     }
 
+    @GetMapping("/integrations")
+    ApiResponse<Platform.Integrations> integrations() {
+        return ApiResponse.ok("OK", platform.integrations());
+    }
+
     @GetMapping("/restaurants")
     ApiResponse<List<Platform.Restaurant>> restaurants(@RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) {
         return platform.restaurants(Cursor.parse(cursor, Cursor.NEWEST), Cursor.limit(limit));

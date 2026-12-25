@@ -7,6 +7,7 @@ import 'package:platform_mobile/app.dart';
 import 'package:platform_mobile/core/api/api_client.dart';
 import 'package:platform_mobile/core/money.dart';
 import 'package:platform_mobile/core/session/session.dart';
+import 'package:platform_mobile/features/work/models.dart' show Order;
 
 import 'support/fake_server.dart';
 
@@ -179,6 +180,21 @@ void main() {
     await tap(tester, 'Complete');
     expect(server.bodyOf(server.calls.indexOf(sent('/transitions').single)), {'to': 'COMPLETED', 'version': 4});
     expect(find.textContaining('No open orders'), findsOneWidget);
+  });
+
+  testWidgets('an order from a delivery app is called by the app and its order ID', (tester) async {
+    await open(
+      tester,
+      orders: [
+        {...anOrder(status: 'CONFIRMED'), 'tableLabel': null, 'fulfilment': 'TAKEAWAY', 'source': 'ZOMATO', 'externalRef': 'ZOM-5521', 'collectedBy': 'Zomato rider'},
+        {...anOrder(id: 'o2', status: 'CONFIRMED'), 'tableLabel': null, 'fulfilment': 'TAKEAWAY', 'source': 'OTHER_PARTNER', 'externalRef': 'MP-1', 'collectedBy': 'magicpin rider'},
+      ],
+    );
+    await tap(tester, 'Orders');
+    expect(find.text('Zomato ZOM-5521'), findsOneWidget);
+    expect(find.text('magicpin MP-1'), findsOneWidget);
+    expect(Order.from({...anOrder(), 'tableLabel': null}).place, 'Takeaway');
+    expect(Order.from(anOrder()).fromApp, isFalse);
   });
 
   testWidgets('cancelling needs a reason, and a conflict is explained', (tester) async {

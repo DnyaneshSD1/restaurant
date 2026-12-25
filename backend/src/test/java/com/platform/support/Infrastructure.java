@@ -38,6 +38,8 @@ public class Infrastructure implements ApplicationContextInitializer<Configurabl
                 "RAZORPAY_API_BASE=" + FakeRazorpay.get().url(), "RAZORPAY_AUTH_BASE=" + FakeRazorpay.get().url(), "RAZORPAY_KEY_ID=rzp_test_platform",
                 "RAZORPAY_KEY_SECRET=platform-key-secret", "RAZORPAY_WEBHOOK_SECRET=platform-webhook-secret", "RAZORPAY_OAUTH_CLIENT_ID=partner-client",
                 "RAZORPAY_OAUTH_CLIENT_SECRET=partner-secret", "PLATFORM_GSTIN=29AAACR5055K1Z5", "PLATFORM_LEGAL_NAME=Restaurant Platform Private Limited",
-                "PLATFORM_ADDRESS=1 Residency Road, Bengaluru").applyTo(context);
+                "PLATFORM_ADDRESS=1 Residency Road, Bengaluru",
+                // Borzo is the fake one in this JVM too.
+                "BORZO_TEST_BASE=" + FakeBorzo.get().url(), "BORZO_LIVE_BASE=" + FakeBorzo.get().url()).applyTo(context);
     }
 }

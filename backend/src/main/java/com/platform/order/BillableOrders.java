@@ -35,12 +35,15 @@ public class BillableOrders {
 
     /** All dishes of these orders. Refuses orders elsewhere, and orders that were cancelled. */
     public List<Item> items(Actor actor, UUID branchId, Collection<UUID> orderIds) {
-        record Head(UUID id, UUID branchId, String number, String status) {}
+        record Head(UUID id, UUID branchId, String number, String status, String source) {}
         String[] ids = orderIds.stream().map(UUID::toString).toArray(String[]::new);
-        List<Head> heads = jdbc.sql("SELECT id, branch_id, number, status FROM orders WHERE tenant_id = current_tenant() AND id = ANY(?::uuid[])").param(ids).query(Head.class).list();
+        List<Head> heads = jdbc.sql("SELECT id, branch_id, number, status, source FROM orders WHERE tenant_id = current_tenant() AND id = ANY(?::uuid[])").param(ids).query(Head.class).list();
         if (heads.size() != orderIds.size() || heads.stream().anyMatch(h -> !h.branchId().equals(branchId) || !actor.worksAt(h.branchId()))) {
             throw ApiException.field("orderIds", "Choose open orders from this branch.");
         }
+        heads.stream().filter(h -> Set.of("ZOMATO", "SWIGGY", "OTHER_PARTNER").contains(h.source())).findFirst().ifPresent(h -> {
+            throw ApiException.field("orderIds", "Order " + h.number() + " was paid on the delivery app, so it needs no bill here.");
+        });
         heads.stream().filter(h -> Set.of("CANCELLED", "REJECTED").contains(h.status())).findFirst().ifPresent(h -> {
             throw ApiException.field("orderIds", "Order " + h.number() + " was " + h.status().toLowerCase() + ".");
         });
@@ -78,7 +81,8 @@ public class BillableOrders {
 
     public Where where(Actor actor, UUID orderId) {
         Where w = jdbc.sql("""
-                SELECT o.branch_id, o.table_session_id, coalesce('Table ' || d.label, CASE o.fulfilment WHEN 'DELIVERY' THEN 'Delivery ' ELSE 'Takeaway ' END || o.number) AS place FROM orders o
+                SELECT o.branch_id, o.table_session_id, coalesce('Table ' || d.label, CASE WHEN o.external_ref IS NOT NULL THEN CASE o.source WHEN 'ZOMATO' THEN 'Zomato ' WHEN 'SWIGGY' THEN 'Swiggy ' ELSE coalesce(replace(o.collected_by, ' rider', ''), 'App') || ' ' END || o.external_ref
+                       WHEN o.fulfilment = 'DELIVERY' THEN 'Delivery ' || o.number ELSE 'Takeaway ' || o.number END) AS place FROM orders o
                   LEFT JOIN table_session v ON v.tenant_id = o.tenant_id AND v.id = o.table_session_id LEFT JOIN dining_table d ON d.tenant_id = v.tenant_id AND d.id = v.table_id
                  WHERE o.tenant_id = current_tenant() AND o.id = ? AND o.status NOT IN ('CANCELLED','REJECTED')""").param(orderId).query(Where.class).optional().orElseThrow(ApiException::notFound);
         actor.requireBranch(w.branchId());

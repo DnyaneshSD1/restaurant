@@ -37,7 +37,7 @@ class SecurityConfig {
                 || "GET".equals(request.getMethod()) && (path.matches(API + "/qr/[\\w-]{1,64}") || path.equals(API + "/live") || path.equals(API + "/plans")
                         || path.matches(API + "/public/restaurants(/[^/]{1,80}(/menu|/reviews)?)?"))
                 // Webhooks prove themselves with the provider's signature, checked by their controllers.
-                || "POST".equals(request.getMethod()) && (path.equals(API + "/webhooks/platform/razorpay") || path.matches(API + "/webhooks/razorpay/[\\w-]{22,64}")));
+                || "POST".equals(request.getMethod()) && (path.equals(API + "/webhooks/platform/razorpay") || path.matches(API + "/webhooks/(razorpay|borzo|delivery)/[\\w-]{22,64}")));
     }
 
     @Bean

@@ -44,8 +44,11 @@ class MenuEditor {
     private final AuditLog audit;
     private final Clock clock;
 
+    private final org.springframework.context.ApplicationEventPublisher events;
+
     MenuEditor(JdbcClient jdbc, TenantTransactions transactions, MenuReader reader, CategoryRepository categories, ItemRepository items, VariantRepository variants, GroupRepository groups,
-               AddonRepository addons, Pictures pictures, Outbox outbox, AuditLog audit, Clock clock) {
+               AddonRepository addons, Pictures pictures, Outbox outbox, AuditLog audit, Clock clock, org.springframework.context.ApplicationEventPublisher events) {
+        this.events = events;
         this.jdbc = jdbc;
         this.transactions = transactions;
         this.reader = reader;
@@ -254,12 +257,18 @@ class MenuEditor {
         actor.requireBranch(branchId);
         return transactions.in(actor.tenant(), () -> {
             items.findByIdAndArchivedAtIsNull(itemId).orElseThrow(ApiException::notFound);
+            boolean before = jdbc.sql("SELECT is_available AND (sold_out_until IS NULL OR sold_out_until <= now()) FROM branch_menu_item WHERE tenant_id = current_tenant() AND branch_id = ? AND menu_item_id = ?")
+                    .param(branchId).param(itemId).query(Boolean.class).optional().orElse(true);
+            boolean now = in.available() && (in.soldOutUntil() == null || !in.soldOutUntil().isAfter(clock.instant()));
             jdbc.sql("""
                     INSERT INTO branch_menu_item (tenant_id, branch_id, menu_item_id, price_paise, is_available, sold_out_until) VALUES (:tenant, :branch, :item, :price::bigint, :available, :until::timestamptz)
                     ON CONFLICT (tenant_id, branch_id, menu_item_id) DO UPDATE SET price_paise = EXCLUDED.price_paise, is_available = EXCLUDED.is_available, sold_out_until = EXCLUDED.sold_out_until""")
                     .param("tenant", actor.tenantId()).param("branch", branchId).param("item", itemId).param("price", in.price()).param("available", in.available())
                     .param("until", in.soldOutUntil() == null ? null : Timestamp.from(in.soldOutUntil())).update();
             changed(actor, itemId);
+            if (before != now) {
+                events.publishEvent(new BranchItemChanged(actor.tenantId(), branchId, itemId, now));
+            }
             return new BranchItem(itemId, in.price(), in.available(), in.soldOutUntil());
         });
     }

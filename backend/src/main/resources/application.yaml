@@ -77,6 +77,10 @@ platform:
     region: ${STORAGE_REGION:ap-south-1}
     endpoint: ${STORAGE_ENDPOINT:}          # empty for AWS itself
     media-origin: ${MEDIA_ORIGIN:http://localhost:9090/platform-media}
+  # Each restaurant connects its own Borzo account; these are only Borzo's addresses.
+  borzo:
+    test-base: ${BORZO_TEST_BASE:https://robotapitest-in.borzodelivery.com/api/business/1.8}
+    live-base: ${BORZO_LIVE_BASE:https://robot-in.borzodelivery.com/api/business/1.8}
   razorpay:
     api-base: ${RAZORPAY_API_BASE:https://api.razorpay.com}
     auth-base: ${RAZORPAY_AUTH_BASE:https://auth.razorpay.com}

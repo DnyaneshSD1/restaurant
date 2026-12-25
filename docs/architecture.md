@@ -46,6 +46,7 @@ flowchart LR
   integration --> order
   integration --> menu
   integration --> subscription
+  integration --> employee
   inventory --> menu
   inventory --> order
   inventory --> employee
@@ -217,6 +218,15 @@ A server-rendered page reads only public API data, without the visitor's cookies
 - **Invoices** are numbered PL2627-1, PL2627-2 and so on through India's financial year, with no gaps. GST is 18%, split CGST and SGST in the platform's state and IGST elsewhere; the SAC code and wording are for the CA to confirm. A paid or void invoice never changes.
 - Everything here writes through the platform connection. Restaurant requests may read their subscription but never write it.
 - One clock, on every node, every five minutes: each subscription is claimed with `SKIP LOCKED`, so two nodes never handle one twice.
+
+## Delivery apps and rider services
+
+- **Delivery apps** (Zomato, Swiggy, or a middleware that relays them) are reached only through an adapter, one per app, behind one interface (`DeliveryPlatform`). An adapter is written only from an app's officially authorised API, once the app has approved the platform. **No adapter is installed today**: Zomato and Swiggy give their POS API only to approved partners, and the decision for Phase 8 was to build the framework and wait rather than go through a middleware.
+- **A connection** is per branch and app. It waits for approval (`AWAITING_APPROVAL`) until the app's adapter exists and the app issues a secret for it; only then can it be active. Nothing is queued or sent for a connection that is not active, so the restaurant works the same when an app is unavailable.
+- **Orders from an app**, typed in from the app's tablet or brought by an adapter, go through one path (`PartnerOrders`): a takeaway collected by the app's rider, with no GST (the app pays it as an e-commerce operator, section 9(5)), counted as paid, and kept once per app by the app's own order ID (`orders.source` and `external_ref` are unique together). They get no bill here, and the kitchen calls them by the app and its order ID.
+- **Inbound events** are checked by the adapter, stored once by the app's event ID (`provider_event`), and applied. An order whose items are not all matched to the menu (`provider_item_mapping`) waits and is retried for about ten minutes, and the people who manage connections are told, so matching the items in time still brings the order in.
+- **Outbound**: an order's new status, and a dish sold out or back at the branch, are queued (`provider_task`) in the same transaction as the change, sent in order per connection, and retried with a growing wait. A refusal that will not change is closed and logged, and what comes after still goes. Every exchange is written to `provider_sync_log`, which the restaurant reads as the connection's history.
+- **Borzo** (third-party riders) is reached through its public Business API 1.8 for India, on **the restaurant's own Borzo account** (the token and callback key are sealed with the data key; Super Admin cannot read them). From the dispatch board: a quote (`calculate-order`), then a booking (`create-order`) for a paid order only, since these riders do not collect cash here. The delivery is marked as being booked before Borzo is asked, so a second click cannot book a second rider. Borzo's callbacks, signed with the account's callback key (HMAC-SHA256 hex in `X-DV-Signature`) and kept once by the hash of the body, move the order: picked up becomes out for delivery, the customer's stop finished becomes delivered, and a cancellation by Borzo frees the order for another rider and tells dispatch.
 
 ## Payments
 

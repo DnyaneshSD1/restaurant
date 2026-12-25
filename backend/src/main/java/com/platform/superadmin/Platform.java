@@ -84,6 +84,23 @@ class Platform {
                        (SELECT count(*) FROM onboarding_case WHERE status = 'SUBMITTED') AS pending_approvals""").query(Overview.class).single());
     }
 
+    record ConnectionRow(String restaurantName, String branchName, String provider, String outletRef, String status, Instant requestedAt) {}
+
+    record RiderRow(String restaurantName, String provider, String mode, String status, Instant connectedAt) {}
+
+    record Integrations(List<ConnectionRow> connections, List<RiderRow> riders) {}
+
+    /** Who asked for which delivery app, for when an app approves the platform; and who uses a rider service. Never keys. */
+    Integrations integrations() {
+        return platform.in(db -> new Integrations(
+                db.sql("""
+                        SELECT t.name, b.name, c.provider, c.outlet_ref, c.status, c.requested_at FROM provider_connection c JOIN tenant t ON t.id = c.tenant_id
+                          JOIN branch b ON b.tenant_id = c.tenant_id AND b.id = c.branch_id ORDER BY c.provider, c.requested_at LIMIT 1000""")
+                        .query((r, n) -> new ConnectionRow(r.getString(1), r.getString(2), r.getString(3), r.getString(4), r.getString(5), r.getObject(6, OffsetDateTime.class).toInstant())).list(),
+                db.sql("SELECT t.name, a.provider, a.mode, a.status, a.connected_at FROM logistics_account a JOIN tenant t ON t.id = a.tenant_id ORDER BY a.connected_at DESC LIMIT 1000")
+                        .query((r, n) -> new RiderRow(r.getString(1), r.getString(2), r.getString(3), r.getString(4), r.getObject(5, OffsetDateTime.class).toInstant())).list()));
+    }
+
     ApiResponse<List<Restaurant>> restaurants(Cursor before, int limit) {
         List<Dated> rows = platform.in(db -> db.sql("SELECT id, slug, name, cuisines, status, created_at FROM tenant WHERE (created_at, id) < (:at, :id) ORDER BY created_at DESC, id DESC LIMIT :limit")
                 .param("at", Timestamp.from(before.at())).param("id", before.id()).param("limit", limit + 1)

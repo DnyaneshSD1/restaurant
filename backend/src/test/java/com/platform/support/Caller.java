@@ -93,6 +93,11 @@ public class Caller {
             return this;
         }
 
+        public Reply created() {
+            assertThat(raw.getStatus()).as(body()).isEqualTo(201);
+            return this;
+        }
+
         public Reply refused(int status, String code) {
             assertThat(raw.getStatus()).as(body()).isEqualTo(status);
             return is("$.success", false).is("$.code", code);

@@ -1,6 +1,6 @@
 # Restaurant platform
 
-Multi-tenant ordering, kitchen, billing and stock for restaurants in India. Phase 7 of 10: the customer experience (restaurant pages, ordering, tracking, reviews and the customer app), on top of subscriptions and payments, stock, purchasing, delivery, the kitchen display, waiter floor, billing, live updates, menu, tables, QR codes and orders.
+Multi-tenant ordering, kitchen, billing and stock for restaurants in India. Phase 8 of 10: delivery apps and rider services (Zomato and Swiggy orders typed in, a waiting connection framework, Borzo riders), on top of the customer experience, subscriptions and payments, stock, purchasing, delivery, the kitchen display, waiter floor, billing, live updates, menu, tables, QR codes and orders.
 
 | Folder | What it holds |
 |---|---|

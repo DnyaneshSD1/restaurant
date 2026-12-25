@@ -5,7 +5,8 @@ import { QueryView } from '~/components/query-view';
 import { Button, Choice, Field, Notice, PageTitle } from '~/components/ui';
 import { useFeature } from '~/lib/plan';
 import { api, unwrap, type Schemas } from '~/lib/api';
-import { asInput, CartLines, MenuPicker, useCart } from './menu-picker';
+import { asInput, CartLines, MenuPicker, unitPrice, useCart, type Cart } from './menu-picker';
+import { formatMoney } from '~/lib/format';
 import { PlaceOrder } from './place-order';
 import { place, useBranches, useTables } from './shared';
 
@@ -31,6 +32,7 @@ function TakeOrder({ firstTable }: { firstTable: string }) {
   const here = tables.data?.filter((t) => t.branchId === branchId && t.active) ?? [];
   const takeaway = tableId === 'TAKEAWAY';
   const delivery = tableId === 'DELIVERY';
+  const app = tableId.startsWith('APP:') ? (tableId.slice(4) as 'ZOMATO' | 'SWIGGY' | 'OTHER_PARTNER') : null;
   const canDeliver = useFeature('delivery.own').included;
   const [address, setAddress] = useState<Address>(blankAddress);
   const addressProblem = delivery ? problemIn(address) : undefined;
@@ -44,6 +46,7 @@ function TakeOrder({ firstTable }: { firstTable: string }) {
               {open.length > 1 && <Choice label="Branch" value={branchId} onChange={(e) => { setChosen(e.target.value); setTable(''); cart.clear(); }}>{open.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</Choice>}
               <Choice label="For" value={tableId} onChange={(e) => setTable(e.target.value)}>
                 <option value="">Choose a table</option><option value="TAKEAWAY">Takeaway</option>{canDeliver && <option value="DELIVERY">Delivery</option>}
+                <option value="APP:ZOMATO">From Zomato</option><option value="APP:SWIGGY">From Swiggy</option><option value="APP:OTHER_PARTNER">From another app</option>
                 {here.map((t) => <option key={t.id} value={t.id}>Table {t.label}</option>)}
               </Choice>
             </div>
@@ -52,9 +55,9 @@ function TakeOrder({ firstTable }: { firstTable: string }) {
           </div>
           <aside aria-label="This order" className="self-start rounded-card border border-line bg-surface p-5 lg:sticky lg:top-6">
             <h2 className="mb-3 text-xl font-bold">This order</h2>
-            <PlaceOrder cart={cart} label="Send to the kitchen" missing={!tableId ? 'Choose a table, takeaway or delivery.' : addressProblem}
+            {app ? <AppOrder key={app} app={app} branchId={branchId} cart={cart} onPlaced={() => { void queries.invalidateQueries({ queryKey: ['orders'] }); void navigate('/restaurant/orders'); }} /> : <PlaceOrder cart={cart} label="Send to the kitchen" missing={!tableId ? 'Choose a table, takeaway or delivery.' : addressProblem}
               where={delivery ? { branchId, fulfilment: 'DELIVERY', deliveryAddress: addressProblem ? undefined : cleanAddress(address) } : { branchId, fulfilment: takeaway ? 'TAKEAWAY' : 'DINE_IN', tableId: takeaway || !tableId ? undefined : tableId }}
-              onPlaced={() => { void queries.invalidateQueries({ queryKey: ['orders'] }); void queries.invalidateQueries({ queryKey: ['tables'] }); void navigate('/restaurant/orders'); }} />
+              onPlaced={() => { void queries.invalidateQueries({ queryKey: ['orders'] }); void queries.invalidateQueries({ queryKey: ['tables'] }); void navigate('/restaurant/orders'); }} />}
           </aside>
         </div>
       )}
@@ -122,5 +125,34 @@ function AddressForm({ address: a, onChange }: { address: Address; onChange: (a:
       <Field label="City" value={a.city} maxLength={80} onChange={(e) => set('city', e.target.value)} />
       <Field label="PIN code" inputMode="numeric" value={a.pinCode} onChange={(e) => set('pinCode', e.target.value.replace(/\D/g, '').slice(0, 6))} />
     </fieldset>
+  );
+}
+
+const appNames = { ZOMATO: 'Zomato', SWIGGY: 'Swiggy', OTHER_PARTNER: 'the app' };
+
+/**
+ * An order taken on a delivery app's tablet, typed in so the kitchen and stock see it. The app took the money and pays
+ * the GST, and its own rider collects it. Its order ID stops it being typed in twice.
+ */
+function AppOrder({ app, branchId, cart, onPlaced }: { app: 'ZOMATO' | 'SWIGGY' | 'OTHER_PARTNER'; branchId: string; cart: Cart; onPlaced: () => void }) {
+  const [ref, setRef] = useState('');
+  const [name, setName] = useState('');
+  const send = useMutation({
+    mutationFn: () => unwrap(api.POST('/partner-orders', { body: { branchId, provider: app, externalRef: ref.trim(), platformName: app === 'OTHER_PARTNER' ? name.trim() : undefined, lines: asInput(cart.lines) } })),
+    onSuccess: () => { cart.clear(); onPlaced(); },
+  });
+  const total = cart.lines.reduce((sum, l) => sum + unitPrice(l.item, l.variantId, l.addonIds) * l.quantity, 0);
+  const missing = !ref.trim() ? `Enter ${appNames[app]}'s order ID.` : app === 'OTHER_PARTNER' && !name.trim() ? 'Name the app.' : cart.lines.length === 0 ? 'Add the dishes from the app\'s order.' : undefined;
+  return (
+    <div className="space-y-4">
+      {app === 'OTHER_PARTNER' && <Field label="App" placeholder="magicpin" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />}
+      <Field label={`${appNames[app] === 'the app' ? "The app's" : `${appNames[app]}'s`} order ID`} maxLength={64} value={ref} onChange={(e) => setRef(e.target.value)} />
+      {cart.lines.length > 0 && <CartLines cart={cart} />}
+      {cart.lines.length > 0 && <p className="flex justify-between font-bold"><span>Menu prices</span><span>{formatMoney(total)}</span></p>}
+      <p className="text-sm text-ink-soft">Paid on the app, which also pays the GST. Its rider collects it.</p>
+      {send.isError && <Notice tone="error">{send.error.message}</Notice>}
+      {missing && <p className="font-semibold">{missing}</p>}
+      <Button className="w-full" busy={send.isPending} disabled={!!missing} onClick={() => send.mutate()}>Send to the kitchen</Button>
+    </div>
   );
 }

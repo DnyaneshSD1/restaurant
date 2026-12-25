@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { QueryView } from '~/components/query-view';
 import { Button, Check, Choice, Dialog, Field, Notice, PageTitle } from '~/components/ui';
-import { api, unwrap, type Schemas } from '~/lib/api';
+import { api, body, unwrap, type Schemas } from '~/lib/api';
 import { formatMoney, formatTime, toPaise, toRupees } from '~/lib/format';
 import { usePollWhenOffline } from '~/lib/live';
 import { PlanGate } from '~/lib/plan';
@@ -28,14 +28,14 @@ export function Deliveries() {
 }
 
 function Dispatch() {
-  const [tab, setTab] = useState<'Open' | 'Zones' | 'Partners'>('Open');
+  const [tab, setTab] = useState<'Open' | 'Zones' | 'Partners' | 'Borzo'>('Open');
   return (
     <>
       <PageTitle>Deliveries</PageTitle>
       <div role="tablist" aria-label="Deliveries" className="mb-6 flex gap-1">
-        {(['Open', 'Zones', 'Partners'] as const).map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`min-h-12 rounded-control px-4 font-semibold ${tab === t ? 'bg-ink text-bg' : 'border border-line bg-surface'}`}>{t === 'Open' ? 'Open deliveries' : t}</button>)}
+        {(['Open', 'Zones', 'Partners', 'Borzo'] as const).map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`min-h-12 rounded-control px-4 font-semibold ${tab === t ? 'bg-ink text-bg' : 'border border-line bg-surface'}`}>{t === 'Open' ? 'Open deliveries' : t}</button>)}
       </div>
-      <div role="tabpanel" aria-label={tab}>{tab === 'Open' ? <Board /> : tab === 'Zones' ? <Zones /> : <Partners />}</div>
+      <div role="tabpanel" aria-label={tab}>{tab === 'Open' ? <Board /> : tab === 'Zones' ? <Zones /> : tab === 'Partners' ? <Partners /> : <BorzoAccount />}</div>
     </>
   );
 }
@@ -81,16 +81,18 @@ export function DeliveryCard({ delivery: d, dispatch }: { delivery: Delivery; di
         <p className="text-lg font-bold">{d.cashToCollect > 0 ? `Collect ${formatMoney(d.cashToCollect)}` : `Paid, ${formatMoney(d.total)}`}</p>
         {d.promisedAt && <p className="text-ink-soft">Promised by {formatTime(d.promisedAt)}{d.pickedUpAt && `, left at ${formatTime(d.pickedUpAt)}`}</p>}
         {(assign.isError || move.isError) && <Notice tone="error">{(assign.error ?? move.error)?.message}</Notice>}
-        {dispatch && !d.pickedUpAt && (
+        {dispatch && d.provider === 'BORZO' && <BorzoRider delivery={d} />}
+        {dispatch && d.canBookRider && <BookBorzo delivery={d} />}
+        {dispatch && !d.pickedUpAt && d.provider !== 'BORZO' && (
           <div className="flex flex-wrap items-end gap-2">
             <div className="min-w-48 grow"><Choice label="Delivered by" value={partnerId} onChange={(e) => setPartner(e.target.value)}>
-              <option value="">Choose</option>{partners.data?.filter((p) => p.active || p.id === d.partnerId).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              <option value="">Choose</option>{partners.data?.filter((p) => (p.active || p.id === d.partnerId) && p.provider !== 'Borzo').map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </Choice></div>
             <Button busy={assign.isPending} disabled={!partnerId || partnerId === d.partnerId} onClick={() => assign.mutate()} aria-label={`Assign delivery ${d.number}`}>Assign</Button>
           </div>
         )}
-        {dispatch && d.pickedUpAt && <p>With {d.partnerName}</p>}
-        {moves.length > 0 && (dispatch ? !!d.partnerId : true) && (
+        {dispatch && d.pickedUpAt && d.provider !== 'BORZO' && <p>With {d.partnerName}</p>}
+        {moves.length > 0 && (dispatch ? !!d.partnerId && d.provider !== 'BORZO' : true) && (
           <div className="flex flex-wrap gap-2">{moves.map((to) => <Button key={to} busy={move.isPending} onClick={() => move.mutate(to)} aria-label={`${moveWords[to]}: delivery ${d.number}`}>{moveWords[to]}</Button>)}</div>
         )}
       </div>
@@ -222,5 +224,100 @@ function PartnerForm({ partner, onClose }: { partner?: Partner; onClose: () => v
       {save.isError && <Notice tone="error">{save.error.message}</Notice>}
       <div className="flex gap-3"><Button busy={save.isPending} disabled={bad} onClick={() => save.mutate()}>Save</Button><Button look="secondary" onClick={onClose}>Cancel</Button></div>
     </Dialog>
+  );
+}
+
+const borzoWords: Record<string, string> = { new: 'Borzo is checking the booking', available: 'Looking for a rider', active: 'Rider on the way', delayed: 'Delayed by Borzo', completed: 'Delivered', canceled: 'Cancelled', reactivated: 'Looking for a rider again' };
+
+/** A rider booked from Borzo: what Borzo says, who is coming, and the tracking page. Borzo moves the order itself. */
+function BorzoRider({ delivery: d }: { delivery: Delivery }) {
+  const queries = useQueryClient();
+  const cancel = useMutation({ mutationFn: () => unwrap(api.DELETE('/deliveries/{orderId}/borzo', { params: { path: { orderId: d.orderId } } })), onSettled: () => queries.invalidateQueries({ queryKey: ['orders'] }) });
+  return (
+    <section aria-label="Borzo rider" className="space-y-2 rounded-control border border-line p-3">
+      <p><strong>Borzo:</strong> {borzoWords[d.providerStatus ?? ''] ?? d.providerStatus ?? 'Booked'}{d.providerFee != null && <span className="text-ink-soft">, {formatMoney(d.providerFee)}</span>}</p>
+      {d.courierName && <p>{d.courierName}{d.courierPhone && <> · <a href={`tel:${d.courierPhone}`} className="font-semibold underline" aria-label={`Call the rider, ${d.courierName}`}>Call</a></>}</p>}
+      <div className="flex flex-wrap gap-2">
+        {d.trackingUrl && <a href={d.trackingUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-12 items-center rounded-control border border-line px-4 font-semibold">Track on Borzo</a>}
+        {!d.pickedUpAt && <Button look="secondary" busy={cancel.isPending} onClick={() => cancel.mutate()} aria-label={`Cancel the Borzo rider for ${d.number}`}>Cancel rider</Button>}
+      </div>
+      {cancel.isError && <Notice tone="error">{cancel.error.message}</Notice>}
+    </section>
+  );
+}
+
+/** Asks Borzo's price first, then books on one confirmed click. One key per booking, so a repeat cannot book twice. */
+function BookBorzo({ delivery: d }: { delivery: Delivery }) {
+  const queries = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [key] = useState(() => crypto.randomUUID());
+  const quote = useQuery({ queryKey: ['borzo-quote', d.orderId], enabled: open, retry: false, gcTime: 0,
+    queryFn: () => unwrap(api.POST('/deliveries/{orderId}/borzo/quote', { params: { path: { orderId: d.orderId } } })) });
+  const book = useMutation({
+    mutationFn: () => unwrap(api.POST('/deliveries/{orderId}/borzo', { params: { path: { orderId: d.orderId }, header: { 'Idempotency-Key': key } } })),
+    onSuccess: () => { setOpen(false); void queries.invalidateQueries({ queryKey: ['orders'] }); },
+  });
+  return (
+    <>
+      <Button look="secondary" onClick={() => setOpen(true)} aria-label={`Book a Borzo rider for ${d.number}`}>Book a Borzo rider</Button>
+      {open && (
+        <Dialog title={`Borzo rider for ${d.number}`} onClose={() => setOpen(false)}>
+          {quote.isPending ? <p>Asking Borzo for its price…</p> : quote.isError ? <Notice tone="error">{quote.error.message}</Notice> : (
+            <p className="text-lg">Borzo charges <strong>{formatMoney(quote.data.fee)}</strong> for a motorbike rider now, billed to your Borzo account.</p>
+          )}
+          <p className="text-sm text-ink-soft">The rider calls you at pickup. Borzo marks the order picked up and delivered.</p>
+          {book.isError && <Notice tone="error">{book.error.message}</Notice>}
+          <div className="flex gap-3">
+            <Button busy={book.isPending} disabled={!quote.data} onClick={() => book.mutate()}>{quote.data ? `Book for ${formatMoney(quote.data.fee)}` : 'Book'}</Button>
+            <Button look="secondary" onClick={() => setOpen(false)}>Not now</Button>
+          </div>
+        </Dialog>
+      )}
+    </>
+  );
+}
+
+/** The restaurant's own Borzo account. Its token and callback key are kept sealed and never shown again. */
+function BorzoAccount() {
+  const queries = useQueryClient();
+  const q = useQuery({ queryKey: ['logistics-accounts'], queryFn: () => unwrap(api.GET('/logistics/accounts')) });
+  const [f, setF] = useState({ token: '', secret: '', mode: 'test' as 'test' | 'live' });
+  const [changing, setChanging] = useState(false);
+  const done = () => { setF({ token: '', secret: '', mode: f.mode }); setChanging(false); void queries.invalidateQueries({ queryKey: ['logistics-accounts'] }); void queries.invalidateQueries({ queryKey: ['orders'] }); };
+  const save = useMutation({ mutationFn: () => unwrap(api.PUT('/logistics/accounts/borzo', { body: { token: f.token.trim(), callbackSecret: f.secret.trim(), mode: f.mode } })), onSuccess: done });
+  const drop = useMutation({ mutationFn: () => body(api.DELETE('/logistics/accounts/borzo')), onSuccess: done });
+  return (
+    <QueryView query={q}>{(list) => {
+      const a = list.find((x) => x.provider === 'BORZO' && x.status === 'ACTIVE');
+      return (
+        <div className="max-w-2xl space-y-5">
+          <p>Borzo sends a motorbike rider for an order, billed to the restaurant's own Borzo account. Book one from an open delivery once it is paid.</p>
+          {a && !changing ? (
+            <section aria-label="Borzo account" className="space-y-3 rounded-card border border-line bg-surface p-4">
+              <p><strong>Connected</strong>, {a.mode === 'live' ? 'live' : 'test'} account.</p>
+              <div>
+                <p className="font-semibold">Callback address</p>
+                <p className="text-sm text-ink-soft">In Borzo's personal cabinet, under Integration, paste this as the callback URL and switch delivery callbacks on.</p>
+                <code className="mt-1 block break-all rounded-control bg-bg p-2">{a.callbackUrl}</code>
+              </div>
+              {drop.isError && <Notice tone="error">{drop.error.message}</Notice>}
+              <div className="flex flex-wrap gap-3"><Button look="secondary" onClick={() => setChanging(true)}>Change keys</Button><Button look="secondary" busy={drop.isPending} onClick={() => drop.mutate()}>Disconnect</Button></div>
+            </section>
+          ) : (
+            <section aria-label="Connect Borzo" className="space-y-4 rounded-card border border-line bg-surface p-4">
+              <p className="text-sm text-ink-soft">From Borzo's personal cabinet, under Integration: the API token and the callback secret key.</p>
+              <Field label="API token" type="password" autoComplete="off" value={f.token} onChange={(e) => setF({ ...f, token: e.target.value })} />
+              <Field label="Callback secret key" type="password" autoComplete="off" value={f.secret} onChange={(e) => setF({ ...f, secret: e.target.value })} />
+              <Choice label="Account" value={f.mode} onChange={(e) => setF({ ...f, mode: e.target.value as 'test' | 'live' })}><option value="test">Test (Borzo's test environment)</option><option value="live">Live</option></Choice>
+              {save.isError && <Notice tone="error">{save.error.message}</Notice>}
+              <div className="flex gap-3">
+                <Button busy={save.isPending} disabled={f.token.trim().length < 8 || f.secret.trim().length < 8} onClick={() => save.mutate()}>Connect Borzo</Button>
+                {changing && <Button look="secondary" onClick={() => setChanging(false)}>Cancel</Button>}
+              </div>
+            </section>
+          )}
+        </div>
+      );
+    }}</QueryView>
   );
 }

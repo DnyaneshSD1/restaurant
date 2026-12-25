@@ -118,8 +118,18 @@ class KitchenController {
         }));
     }
 
+    private static String appName(Order o) {
+        return switch (o.source()) {
+            case "ZOMATO" -> "Zomato";
+            case "SWIGGY" -> "Swiggy";
+            default -> o.collectedBy() == null ? "App" : o.collectedBy().replaceFirst(" rider$", "");
+        };
+    }
+
     private static Ticket ticket(Order o, java.time.Instant acceptedAt) {
-        String place = o.tableLabel() != null ? "Table " + o.tableLabel() : ("TAKEAWAY".equals(o.fulfilment()) ? "Takeaway " : "Delivery ") + o.number();
+        // A delivery app's order is called by the app and its own order ID, as the app's rider will ask for it.
+        String place = o.externalRef() != null ? appName(o) + " " + o.externalRef()
+                : o.tableLabel() != null ? "Table " + o.tableLabel() : ("TAKEAWAY".equals(o.fulfilment()) ? "Takeaway " : "Delivery ") + o.number();
         return new Ticket(o.id(), o.number(), place, o.tableLabel(), o.fulfilment(), o.status(), o.priority(), o.createdAt(), acceptedAt, o.notes(), o.lines(), o.version(), o.allowedNext());
     }
 }

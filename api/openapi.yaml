@@ -6,7 +6,7 @@ info:
   license:
     name: Proprietary
     identifier: LicenseRef-Proprietary
-  description: "The agreed contract for all ten phases. `x-phase` says when an operation is built; Phase 7 is the\
+  description: "The agreed contract for all ten phases. `x-phase` says when an operation is built; Phase 8 is the\
     \ current phase.\n\nThe active restaurant always comes from the access token, never from a path, header or body.\
     \ `x-access` is a permission code from the `permission` table, or who may call it: public, signed (verified\
     \ signature), user (anyone signed in), customer, member, platform. `x-feature` is a code from the `feature`\
@@ -5716,6 +5716,8 @@ paths:
           $ref: '#/components/responses/E409'
         '422':
           $ref: '#/components/responses/E422'
+      description: Signed by the app, in the app's own format, read by that app's adapter. Answers 404 while no
+        adapter is installed or the connection is not active.
   /ingredients:
     get:
       operationId: listIngredients
@@ -7150,7 +7152,7 @@ paths:
       operationId: listConnections
       tags:
       - Integrations
-      summary: Delivery platform connections
+      summary: Connections to delivery apps
       x-phase: 8
       x-access: integration.manage
       x-feature: integrations.delivery
@@ -7184,8 +7186,6 @@ paths:
                     format: date-time
                   correlationId:
                     type: string
-        '400':
-          $ref: '#/components/responses/E400'
         '401':
           $ref: '#/components/responses/E401'
         '402':
@@ -7196,7 +7196,7 @@ paths:
       operationId: createConnection
       tags:
       - Integrations
-      summary: Connect a platform
+      summary: Ask to connect a branch to a delivery app
       x-phase: 8
       x-access: integration.manage
       x-feature: integrations.delivery
@@ -7211,7 +7211,7 @@ paths:
               $ref: '#/components/schemas/Connection'
       responses:
         '201':
-          description: Success
+          description: Requested
           content:
             application/json:
               schema:
@@ -7246,6 +7246,8 @@ paths:
           $ref: '#/components/responses/E409'
         '422':
           $ref: '#/components/responses/E422'
+      description: The connection waits for approval until the platform has an approved adapter for the app. Nothing
+        is sent to the app until then.
   /integrations/{id}/items:
     put:
       operationId: mapItems
@@ -7275,11 +7277,31 @@ paths:
                 $ref: '#/components/schemas/ItemMapping'
       responses:
         '200':
-          description: Done
+          description: Success
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Empty'
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ItemMapping'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
         '400':
           $ref: '#/components/responses/E400'
         '401':
@@ -7290,10 +7312,61 @@ paths:
           $ref: '#/components/responses/E403'
         '404':
           $ref: '#/components/responses/E404'
-        '409':
-          $ref: '#/components/responses/E409'
         '422':
           $ref: '#/components/responses/E422'
+    get:
+      operationId: listIntegrationItems
+      summary: Platform items matched to the menu
+      tags:
+      - Integrations
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ItemMapping'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+      security:
+      - bearer: []
+      - cookie: []
+      x-access: integration.manage
+      x-feature: integrations.delivery
+      x-phase: 8
   /integrations/{id}/log:
     get:
       operationId: listSyncLog
@@ -7337,18 +7410,16 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/SyncEntry'
-                  nextCursor:
-                    type:
-                    - string
-                    - 'null'
-                    description: Absent or null on the last page.
                   timestamp:
                     type: string
                     format: date-time
                   correlationId:
                     type: string
-        '400':
-          $ref: '#/components/responses/E400'
+                  nextCursor:
+                    type:
+                    - string
+                    - 'null'
+                    description: Absent or null on the last page.
         '401':
           $ref: '#/components/responses/E401'
         '402':
@@ -10887,6 +10958,532 @@ paths:
           $ref: '#/components/responses/E402'
         '403':
           $ref: '#/components/responses/E403'
+  /integrations/{id}:
+    delete:
+      operationId: deleteIntegration
+      summary: Withdraw a connection request or end a connection
+      tags:
+      - Integrations
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    type: 'null'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+      security:
+      - bearer: []
+      - cookie: []
+      x-access: integration.manage
+      x-feature: integrations.delivery
+      x-phase: 8
+  /partner-orders:
+    post:
+      operationId: recordPartnerOrder
+      summary: Type in an order taken on a delivery app's tablet
+      tags:
+      - Orders
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartnerOrderInput'
+      responses:
+        '201':
+          description: Recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/Order'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+        '422':
+          $ref: '#/components/responses/E422'
+      security:
+      - bearer: []
+      - cookie: []
+      x-access: order.create
+      x-feature: orders.core
+      x-phase: 8
+  /logistics/accounts:
+    get:
+      operationId: listLogisticsAccounts
+      summary: Connected rider services
+      tags:
+      - Delivery
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LogisticsAccount'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+      security:
+      - bearer: []
+      - cookie: []
+      x-access: delivery.manage
+      x-feature: delivery.own
+      x-phase: 8
+  /logistics/accounts/borzo:
+    put:
+      operationId: connectBorzo
+      summary: Connect the restaurant's own Borzo account
+      tags:
+      - Delivery
+      description: The token and callback key are sealed and never shown again. Replaces an earlier connection.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogisticsConnect'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/LogisticsAccount'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '422':
+          $ref: '#/components/responses/E422'
+      security:
+      - bearer: []
+      - cookie: []
+      x-access: delivery.manage
+      x-feature: delivery.own
+      x-phase: 8
+    delete:
+      operationId: disconnectBorzo
+      summary: Disconnect Borzo
+      tags:
+      - Delivery
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    type: 'null'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+      security:
+      - bearer: []
+      - cookie: []
+      x-access: delivery.manage
+      x-feature: delivery.own
+      x-phase: 8
+  /deliveries/{orderId}/borzo/quote:
+    post:
+      operationId: quoteBorzo
+      summary: What Borzo charges to carry this order now
+      tags:
+      - Delivery
+      parameters:
+      - in: path
+        name: orderId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/RiderQuote'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+        '422':
+          $ref: '#/components/responses/E422'
+        '503':
+          $ref: '#/components/responses/E503'
+      security:
+      - bearer: []
+      - cookie: []
+      x-access: delivery.manage
+      x-feature: delivery.own
+      x-phase: 8
+  /deliveries/{orderId}/borzo:
+    post:
+      operationId: bookBorzo
+      summary: Book a Borzo rider for this order
+      tags:
+      - Delivery
+      description: 'Only for paid orders: Borzo riders here do not collect cash. The rider moves the order to out
+        for delivery and delivered through Borzo''s signed callbacks.'
+      parameters:
+      - in: path
+        name: orderId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/Delivery'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+        '422':
+          $ref: '#/components/responses/E422'
+        '503':
+          $ref: '#/components/responses/E503'
+      security:
+      - bearer: []
+      - cookie: []
+      x-access: delivery.manage
+      x-feature: delivery.own
+      x-phase: 8
+    delete:
+      operationId: cancelBorzo
+      summary: Cancel the Borzo rider
+      tags:
+      - Delivery
+      parameters:
+      - in: path
+        name: orderId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/Delivery'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+        '503':
+          $ref: '#/components/responses/E503'
+      security:
+      - bearer: []
+      - cookie: []
+      x-access: delivery.manage
+      x-feature: delivery.own
+      x-phase: 8
+  /webhooks/borzo/{publicId}:
+    post:
+      operationId: borzoCallback
+      summary: Borzo's callbacks for one restaurant's account
+      tags:
+      - Webhooks
+      description: Checked against that account's callback key (X-DV-Signature, HMAC-SHA256 of the body, hex). Kept
+        once by the hash of the body.
+      parameters:
+      - in: path
+        name: publicId
+        required: true
+        schema:
+          type: string
+      - in: header
+        name: X-DV-Signature
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    type: 'null'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '404':
+          $ref: '#/components/responses/E404'
+      x-access: signed
+      x-phase: 8
+      security: []
+  /admin/integrations:
+    get:
+      operationId: adminIntegrations
+      summary: Delivery app requests and rider services across restaurants
+      tags:
+      - Super Admin
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/AdminIntegrations'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+      security:
+      - bearer: []
+      - cookie: []
+      x-access: platform
+      x-phase: 8
 components:
   securitySchemes:
     bearer:
@@ -10979,6 +11576,12 @@ components:
             $ref: '#/components/schemas/Problem'
     E429:
       description: Too many attempts. See Retry-After
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    E503:
+      description: A service the request needs did not answer; nothing was changed. Try again.
       content:
         application/json:
           schema:
@@ -11496,9 +12099,13 @@ components:
         id:
           type: string
           format: uuid
+          readOnly: true
         branchId:
           type: string
           format: uuid
+        branchName:
+          type: string
+          readOnly: true
         provider:
           type: string
           enum:
@@ -11507,12 +12114,35 @@ components:
           - MIDDLEWARE
         outletRef:
           type: string
+          minLength: 1
+          maxLength: 64
+          description: The restaurant's ID on the app, as the app shows it
         status:
           type: string
           enum:
           - AWAITING_APPROVAL
           - ACTIVE
           - PAUSED
+          readOnly: true
+        adapterInstalled:
+          type: boolean
+          readOnly: true
+          description: False until the platform has an approved adapter for this app; the connection waits until
+            then
+        webhookUrl:
+          type: string
+          readOnly: true
+          description: Given to the app once the connection is active
+        mappedItems:
+          type: integer
+          readOnly: true
+        requestedAt:
+          type: string
+          format: date-time
+          readOnly: true
+        problem:
+          type: string
+          readOnly: true
     Consent:
       type: object
       required:
@@ -11651,6 +12281,24 @@ components:
           type: array
           items:
             type: string
+        provider:
+          type: string
+          enum:
+          - BORZO
+          description: Set when a rider service carries it
+        providerStatus:
+          type: string
+        providerFee:
+          $ref: '#/components/schemas/Paise'
+        trackingUrl:
+          type: string
+        courierName:
+          type: string
+        courierPhone:
+          type: string
+        canBookRider:
+          type: boolean
+          description: A connected rider service can take it now
     DeliveryAssign:
       type: object
       required:
@@ -12095,12 +12743,17 @@ components:
       properties:
         externalItemRef:
           type: string
+          minLength: 1
+          maxLength: 64
         menuItemId:
           type: string
           format: uuid
         variantId:
           type: string
           format: uuid
+        name:
+          type: string
+          readOnly: true
     ItemSales:
       type: object
       required:
@@ -12781,6 +13434,12 @@ components:
           description: 1 is a rush order
         deliveryDetails:
           $ref: '#/components/schemas/OrderDelivery'
+        externalRef:
+          type: string
+          description: A delivery app's order ID
+        collectedBy:
+          type: string
+          description: Whose rider collects it, for a delivery app's order
     OrderEvent:
       type: object
       required:
@@ -15265,3 +15924,162 @@ components:
         expiresAt:
           type: string
           format: date-time
+    PartnerOrderInput:
+      type: object
+      required:
+      - branchId
+      - provider
+      - externalRef
+      - lines
+      description: An order taken on a delivery app's tablet, typed in so the kitchen and stock see it. The app's
+        rider collects it; the app collected the money and pays the GST.
+      properties:
+        branchId:
+          type: string
+          format: uuid
+        provider:
+          type: string
+          enum:
+          - ZOMATO
+          - SWIGGY
+          - OTHER_PARTNER
+        platformName:
+          type: string
+          maxLength: 40
+          description: 'For OTHER_PARTNER: the app, such as magicpin'
+        externalRef:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: The app's order ID. The same ID twice gives the same order.
+        notes:
+          type: string
+          maxLength: 500
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 60
+          items:
+            $ref: '#/components/schemas/OrderLineInput'
+    LogisticsAccount:
+      type: object
+      required:
+      - provider
+      - mode
+      - status
+      - callbackUrl
+      - connectedAt
+      properties:
+        provider:
+          type: string
+          enum:
+          - BORZO
+        mode:
+          type: string
+          enum:
+          - test
+          - live
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - DISABLED
+        callbackUrl:
+          type: string
+          description: Paste into the rider service's settings, with delivery callbacks on
+        connectedAt:
+          type: string
+          format: date-time
+        problem:
+          type: string
+    LogisticsConnect:
+      type: object
+      required:
+      - token
+      - callbackSecret
+      - mode
+      properties:
+        token:
+          type: string
+          minLength: 8
+          maxLength: 200
+          writeOnly: true
+          description: The API token from the restaurant's Borzo account
+        callbackSecret:
+          type: string
+          minLength: 8
+          maxLength: 200
+          writeOnly: true
+          description: The callback secret key from the same page
+        mode:
+          type: string
+          enum:
+          - test
+          - live
+    RiderQuote:
+      type: object
+      required:
+      - provider
+      - fee
+      properties:
+        provider:
+          type: string
+          enum:
+          - BORZO
+        fee:
+          $ref: '#/components/schemas/Paise'
+        vehicle:
+          type: string
+    AdminIntegrations:
+      type: object
+      required:
+      - connections
+      - riders
+      properties:
+        connections:
+          type: array
+          items:
+            type: object
+            required:
+            - restaurantName
+            - branchName
+            - provider
+            - outletRef
+            - status
+            - requestedAt
+            properties:
+              restaurantName:
+                type: string
+              branchName:
+                type: string
+              provider:
+                type: string
+              outletRef:
+                type: string
+              status:
+                type: string
+              requestedAt:
+                type: string
+                format: date-time
+        riders:
+          type: array
+          items:
+            type: object
+            required:
+            - restaurantName
+            - provider
+            - mode
+            - status
+            - connectedAt
+            properties:
+              restaurantName:
+                type: string
+              provider:
+                type: string
+              mode:
+                type: string
+              status:
+                type: string
+              connectedAt:
+                type: string
+                format: date-time

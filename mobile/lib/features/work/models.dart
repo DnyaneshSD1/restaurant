@@ -148,15 +148,30 @@ class Order {
       next = (j['allowedNext']! as List<Object?>).cast<String>(),
       placedAt = DateTime.parse(j['createdAt']! as String),
       notes = j['notes'] as String?,
+      source = j['source'] as String? ?? 'POS',
+      externalRef = j['externalRef'] as String?,
+      collectedBy = j['collectedBy'] as String?,
       lines = _list(j['lines'], OrderLine.from);
-  final String id, number, branchId, status;
-  final String? tableLabel, notes;
+  final String id, number, branchId, status, source;
+  final String? tableLabel, notes, externalRef, collectedBy;
   final int total, version;
   final List<String> next;
   final DateTime placedAt;
   final List<OrderLine> lines;
 
-  String get place => tableLabel == null ? 'Takeaway' : 'Table $tableLabel';
+  /// A delivery app's order is called by the app and its own order ID, as the app's rider will ask for it.
+  String get place => externalRef != null
+      ? '${switch (source) {
+          'ZOMATO' => 'Zomato',
+          'SWIGGY' => 'Swiggy',
+          _ => collectedBy?.replaceFirst(RegExp(r' rider$'), '') ?? 'App',
+        }} $externalRef'
+      : tableLabel == null
+      ? 'Takeaway'
+      : 'Table $tableLabel';
+
+  /// Paid on a delivery app, so it needs no bill here.
+  bool get fromApp => externalRef != null;
   bool get takesMore => status == 'CREATED' || status == 'CONFIRMED';
   static List<Order> all(Object? json) => _list(json, Order.from);
 }

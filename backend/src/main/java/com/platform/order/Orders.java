@@ -91,6 +91,55 @@ class Orders {
         });
     }
 
+    /** What a delivery app's order holds, typed in from its tablet or read by an adapter. */
+    record PartnerInput(UUID branchId, String source, String externalRef, String collectedBy, String notes, List<LineInput> lines) {}
+
+    record Recorded(UUID id, boolean created) {}
+
+    /**
+     * An order taken by a delivery app. The app's rider collects it, so it is a takeaway; the app took the money and pays
+     * the GST as an e-commerce operator, so it carries no GST and counts as paid. The app's order ID makes a repeat
+     * harmless: the same ID gives the same order. {@code byMember} is empty when an adapter records it.
+     */
+    Recorded recordPartner(TenantContext shop, UUID byMember, PartnerInput in) {
+        String ref = in.externalRef().strip();
+        return transactions.in(shop, () -> {
+            jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))").param(in.source() + ":" + ref).query(r -> {});
+            Optional<UUID> earlier = jdbc.sql("SELECT id FROM orders WHERE tenant_id = current_tenant() AND source = ? AND external_ref = ?").param(in.source()).param(ref).query(UUID.class).optional();
+            if (earlier.isPresent()) {
+                return new Recorded(earlier.get(), false);
+            }
+            Branches.Trading branch = branches.trading(jdbc, in.branchId());
+            branch.requireOpen();
+            List<Pricing.Line> lines = available(pricing.price(branch, in.lines())).stream()
+                    .map(l -> new Pricing.Line(l.menuItemId(), l.variantId(), l.name(), l.quantity(), l.unit(), 0, l.choices(), l.instructions())).toList();
+            long subtotal = lines.stream().mapToLong(Pricing.Line::total).sum();
+            UUID id = UUID.randomUUID();
+            jdbc.sql("""
+                    INSERT INTO orders (id, tenant_id, branch_id, submitted_by, number, fulfilment, source, external_ref, collected_by, tax_treatment, notes, subtotal_paise, tax_paise, idempotency_key, payment_status)
+                    VALUES (:id, :tenant, :branch, :member::uuid, :number, 'TAKEAWAY', :source, :ref, :collected, 'OPERATOR_PAYS', :notes, :subtotal, 0, :key, 'PAID')""")
+                    .param("id", id).param("tenant", shop.tenantId()).param("branch", branch.id()).param("member", byMember).param("number", nextNumber(shop.tenantId(), branch))
+                    .param("source", in.source()).param("ref", ref).param("collected", in.collectedBy()).param("notes", blankToNull(in.notes())).param("subtotal", subtotal)
+                    .param("key", "partner:" + in.source() + ":" + ref).update();
+            insertLines(shop.tenantId(), id, lines);
+            publish("OrderPlaced", shop.tenantId(), id, branch.id(), "CREATED");
+            // The app has already accepted it for the restaurant, so it goes straight to the kitchen's queue.
+            jdbc.sql("UPDATE orders SET status = 'CONFIRMED' WHERE tenant_id = current_tenant() AND id = ?").param(id).update();
+            publish("OrderConfirmed", shop.tenantId(), id, branch.id(), "CONFIRMED");
+            audit.write(jdbc, new AuditLog.Entry(shop.tenantId(), shop.userId(), byMember == null ? By.SYSTEM : By.MEMBER, byMember == null ? "Received an order from a delivery app" : "Typed in an order from a delivery app",
+                    "orders", id, null, Map.of("source", in.source(), "externalRef", ref), null));
+            return new Recorded(id, true);
+        });
+    }
+
+    Order view(Actor actor, UUID id) {
+        return transactions.in(actor.tenant(), () -> reader.one(actor, id));
+    }
+
+    UUID memberOf(Actor actor) {
+        return transactions.in(actor.tenant(), () -> memberships.idOf(jdbc, actor.userId()));
+    }
+
     Order create(Actor actor, String clientKey, Input in) {
         if (clientKey.length() < 16 || clientKey.length() > 64) {
             throw new ApiException(ErrorCode.BAD_REQUEST, "The Idempotency-Key must have 16 to 64 characters.");
@@ -213,6 +262,30 @@ class Orders {
             }
             return reader.one(actor, id);
         });
+    }
+
+    /**
+     * A move made by an outside service, such as a rider service saying the food was picked up. Runs in the caller's
+     * tenant transaction. Returns false, changing nothing, when the order cannot make that move from where it is.
+     */
+    boolean moveBySystem(UUID tenant, UUID id, String to, String reason) {
+        record Now(String status, String fulfilment, UUID branchId, String paymentStatus) {}
+        Now now = jdbc.sql("SELECT status, fulfilment, branch_id, payment_status FROM orders WHERE tenant_id = current_tenant() AND id = ? FOR UPDATE").param(id).query(Now.class).optional().orElse(null);
+        if (now == null || jdbc.sql("SELECT count(*) FROM order_transition WHERE fulfilment = ? AND from_status = ? AND to_status = ? AND to_status <> 'REFUNDED'")
+                .param(now.fulfilment()).param(now.status()).param(to).query(Long.class).single() == 0) {
+            return false;
+        }
+        OrderHooks.Moment moment = new OrderHooks.Moment(tenant, id, now.branchId(), now.fulfilment(), now.status(), to);
+        hooks.forEach(h -> h.check(null, moment));
+        jdbc.sql("UPDATE orders SET status = ?, status_reason = ? WHERE tenant_id = current_tenant() AND id = ?").param(to).param(reason).param(id).update();
+        dishes(id, to);
+        hooks.forEach(h -> h.moved(null, moment));
+        publish("Order" + camel(to), tenant, id, now.branchId(), to);
+        if ("DELIVERED".equals(to) && !"UNPAID".equals(now.paymentStatus())) {
+            complete(null, tenant, id, now.branchId(), now.fulfilment(), to);
+        }
+        audit.write(jdbc, new AuditLog.Entry(tenant, null, By.SYSTEM, "Moved an order: " + words(to), "orders", id, Map.of("status", now.status()), Map.of("status", to), reason));
+        return true;
     }
 
     /** Finishes a paid order that has reached its end: served at the table or the counter, or handed over at the door. */

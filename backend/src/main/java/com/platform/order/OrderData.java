@@ -41,9 +41,10 @@ final class OrderData {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record Order(UUID id, String number, UUID branchId, String fulfilment, String source, String tableLabel, String customerName, String notes, String status, String statusReason, String paymentStatus, List<Line> lines,
                  long subtotal, long discount, long tax, long delivery, long total, int version, List<String> allowedNext, Instant createdAt, int priority,
-                 DeliveryDesk.OrderDelivery deliveryDetails) {
+                 DeliveryDesk.OrderDelivery deliveryDetails, String externalRef, String collectedBy) {
         Order withDelivery(DeliveryDesk.OrderDelivery d) {
-            return new Order(id, number, branchId, fulfilment, source, tableLabel, customerName, notes, status, statusReason, paymentStatus, lines, subtotal, discount, tax, delivery, total, version, allowedNext, createdAt, priority, d);
+            return new Order(id, number, branchId, fulfilment, source, tableLabel, customerName, notes, status, statusReason, paymentStatus, lines, subtotal, discount, tax, delivery, total, version, allowedNext, createdAt, priority, d,
+                    externalRef, collectedBy);
         }
     }
 

@@ -33,7 +33,8 @@ final class LogisticsData {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record Delivery(UUID id, UUID orderId, String number, UUID branchId, String branchName, String status, String zone, String customerName, String phone,
                     Map<String, Object> address, String landmark, String notes, List<Item> items, long total, long cashToCollect, UUID partnerId, String partnerName,
-                    Instant assignedAt, Instant promisedAt, Instant pickedUpAt, Instant deliveredAt, int version, List<String> allowedNext) {}
+                    Instant assignedAt, Instant promisedAt, Instant pickedUpAt, Instant deliveredAt, int version, List<String> allowedNext,
+                    String provider, String providerStatus, Long providerFee, String trackingUrl, String courierName, String courierPhone, boolean canBookRider) {}
 
     record Item(String name, int quantity) {}
 }
