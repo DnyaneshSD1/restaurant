@@ -103,11 +103,4 @@ class BillController {
         bills.request(Actor.current(), id);
         return ApiResponse.ok("The till has been told", null);
     }
-
-    @GetMapping("/dashboard")
-    @PreAuthorize("hasAuthority('report.basic')")
-    @RequiresFeature("dashboard.basic")
-    ApiResponse<BillData.Dashboard> dashboard(@RequestParam(required = false) UUID branchId) {
-        return ApiResponse.ok("OK", bills.dashboard(Actor.current(), branchId));
-    }
 }

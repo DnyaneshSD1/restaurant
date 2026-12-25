@@ -41,7 +41,5 @@ final class BillData {
                 long charges, long roundOff, long total, long due, long paid, long pending, String status, String invoiceNumber, String invoiceKind, String creditNoteNumber, String cancelReason,
                 String pdfUrl, int version, Instant createdAt, Instant settledAt) {}
 
-    record Sales(UUID menuItemId, String name, long quantity, long revenue) {}
 
-    record Dashboard(long revenueToday, long orders, long pending, long completed, long cancelled, long averageOrder, List<Sales> bestSellers) {}
 }

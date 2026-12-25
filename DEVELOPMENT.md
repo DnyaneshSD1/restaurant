@@ -54,7 +54,7 @@ For a store build:
 
 | To change | Do this |
 |---|---|
-| The database | Add a new `V18__...sql`; never edit one that has been released. Add a rule to `db/tests`. Run `python3 tools/generate_docs.py` |
+| The database | Add a new `V19__...sql`; never edit one that has been released. Add a rule to `db/tests`. Run `python3 tools/generate_docs.py` |
 | A plan, feature or permission | Same: these are rows, so they need a migration |
 | The API | Edit `api/openapi.yaml` first, then `cd web && npm run api:types`. `ContractTest` fails if code and contract differ |
 | A restaurant endpoint | Reach data through `TenantTransactions`. Add `@PreAuthorize` for the permission and `@RequiresFeature` for the plan feature |
@@ -70,6 +70,7 @@ For a store build:
 | Web, unit and component | `cd web && npm run typecheck && npm test` |
 | Web, real browser and real API | Needs PostgreSQL and Redis on their usual ports, Kafka (below), ports 1025, 3000, 8000 and 8080 free, and the passwords from `playwright.config.ts`. Build the jar and the website, then `cd web && npm run e2e`. CI shows each step |
 | Mobile | `cd mobile && flutter analyze && flutter test` |
+| Forecast job | `pip install -r tools/forecast/requirements.txt -r tools/forecast/requirements-test.txt && python3 -m pytest tools/forecast`; add `FORECAST_DB_TEST=1` with a superuser `PGUSER` to include the run against PostgreSQL |
 | Contract | `npx @redocly/cli@2 lint api/openapi.yaml` |
 
 Where containers cannot run, the backend tests accept prepared servers through `TEST_DATABASE_URL` and `TEST_REDIS_URL`.
@@ -96,9 +97,26 @@ cd ../web && KAFKA_SERVERS=$(cat ../backend/target/kafka-servers.txt) npm run e2
 | Payments | `/restaurant/payments`: transactions and refunds, the register, settlements, the Razorpay account | Bills tab (Elite): take a payment or send a link |
 | Subscription | `/restaurant/subscription`: the plan, invoices to pay, changing plan | A banner when unpaid or ended |
 | Super Admin billing | `/super-admin/billing`: invoices, plans and prices, offers; a restaurant's subscription on its page | Not in the apps |
+| Owner and manager | `/restaurant/dashboard`: sales and orders for a day or up to 31 days, by branch | Today tab |
+| Owner | `/restaurant/reports` (Elite): sales, dishes, busy times, branches, staff, CSV files. `/restaurant/insights` (Elite Plus): suggestions, forecasts and buying, profitability, customers, the assistant | On the web |
+| Super Admin analytics | `/super-admin/analytics`: totals across restaurants, plans, AI use, nightly jobs | Not in the apps |
 | Everyone | The bell: new orders, ready food and bill requests | The bell |
 
 Messages Super Admin can reword are at `/super-admin/messages`.
+
+## Forecasts and suggestions locally
+
+Forecasts come from the nightly job in `tools/forecast`, which `docker compose --profile app up` runs at 02:15 India time. To run it now against a local database (it needs about six weeks of a dish's sales, in `item_daily`, for an Elite Plus restaurant):
+
+```sh
+set -a; . ./.env; set +a
+pip install -r tools/forecast/requirements.txt
+PGHOST=localhost python3 tools/forecast/forecast.py
+```
+
+The API's summary job fills `item_daily` and `sales_hourly` from orders every minute (`platform.analytics.rollup-ms`). Suggestions are remade at 02:40 India time (`platform.analytics.recommend-cron`) and by **Check again now** on the Insights page.
+
+The assistant answers its set questions without any AI provider. Typed questions need one bean implementing `com.platform.ai.AssistantModel`; read its rules before writing one.
 
 ## Environments
 

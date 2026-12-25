@@ -1923,7 +1923,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Today at a glance. Low stock needs the Pro plan */
+        /**
+         * Live figures for a day or up to 31 days
+         * @description Low stock needs stock alerts (Pro); branches and staff need Elite. Phase 9 added the dates, comparison, trend, payments, branches and staff.
+         */
         get: operations["getDashboard"];
         put?: never;
         post?: never;
@@ -1940,7 +1943,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Sales over time */
+        /** Sales over time, up to 366 days */
         get: operations["getSales"];
         put?: never;
         post?: never;
@@ -1957,7 +1960,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Sales by item */
+        /** Dishes: plates, revenue and change, up to 366 days */
         get: operations["getItemSales"];
         put?: never;
         post?: never;
@@ -1974,7 +1977,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Sales by branch */
+        /** Branches compared, up to 366 days */
         get: operations["getBranchSales"];
         put?: never;
         post?: never;
@@ -1991,7 +1994,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Employee performance */
+        /** Staff activity, up to 93 days */
         get: operations["getStaffSales"];
         put?: never;
         post?: never;
@@ -2008,7 +2011,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Forecasts that beat the baseline */
+        /** Dish forecasts that beat 'same day last week' */
         get: operations["getForecasts"];
         put?: never;
         post?: never;
@@ -2025,8 +2028,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Recommendations with evidence */
-        get: operations["getRecommendations"];
+        /** Suggestions from fixed rules over the last four weeks */
+        get: operations["listRecommendations"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2042,9 +2045,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** The set questions, and whether typed questions are possible */
+        get: operations["listAssistantQuestions"];
         put?: never;
-        /** Ask about this restaurant’s data */
+        /**
+         * Ask about this restaurant's data
+         * @description Set questions are answered by the platform from the restaurant's own figures. A typed question needs an AI model (503 until one is connected) and counts against the monthly allowance (402 when used up).
+         */
         post: operations["askAssistant"];
         delete?: never;
         options?: never;
@@ -3073,6 +3080,227 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/sales/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sales over time as CSV */
+        get: operations["exportSales"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/items/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Dishes: plates, revenue and change as CSV */
+        get: operations["exportItemSales"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/peaks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Busy days and hours, up to 366 days */
+        get: operations["getPeaks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/peaks/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Busy days and hours as CSV */
+        get: operations["exportPeaks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/branches/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Branches compared as CSV */
+        get: operations["exportBranchSales"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/staff/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Staff activity as CSV */
+        get: operations["exportStaffSales"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/insights/purchase-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ingredients to have for a day, from the forecasts */
+        get: operations["getPurchasePlan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/insights/profitability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Margin after ingredients per dish */
+        get: operations["getProfitability"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/insights/customers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ordering patterns, in totals */
+        get: operations["getCustomerPatterns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/insights/recommendations/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Work the suggestions out again now (at most every five minutes) */
+        post: operations["refreshRecommendations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/insights/recommendations/{id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Dismiss a suggestion for 30 days */
+        post: operations["dismissRecommendation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/insights/recommendations/{id}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark a suggestion as done */
+        post: operations["applyRecommendation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/analytics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Platform totals: restaurants, orders, sales, plans and AI use */
+        get: operations["adminAnalytics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3109,25 +3337,6 @@ export interface components {
             pinCode: components["schemas"]["PinCode"];
             latitude?: number;
             longitude?: number;
-        };
-        Answer: {
-            /** Format: uuid */
-            conversationId: string;
-            text: string;
-            sources: components["schemas"]["AnswerSource"][];
-            questionsLeft: number;
-        };
-        AnswerSource: {
-            tool: string;
-            arguments: {
-                [key: string]: unknown;
-            };
-            rows: number;
-        };
-        AskInput: {
-            /** Format: uuid */
-            conversationId?: string;
-            question: string;
         };
         AuditEntry: {
             /** Format: date-time */
@@ -3244,13 +3453,6 @@ export interface components {
             /** Format: uuid */
             menuItemId?: string;
         };
-        BranchSales: {
-            /** Format: uuid */
-            branchId: string;
-            name: string;
-            orders: number;
-            revenue: components["schemas"]["Paise"];
-        };
         Category: {
             /** Format: uuid */
             id?: string;
@@ -3316,16 +3518,6 @@ export interface components {
             granted: boolean;
             /** Format: date-time */
             recordedAt?: string;
-        };
-        Dashboard: {
-            revenueToday: components["schemas"]["Paise"];
-            orders: number;
-            pending: number;
-            completed: number;
-            cancelled: number;
-            averageOrder: components["schemas"]["Paise"];
-            bestSellers: components["schemas"]["ItemSales"][];
-            lowStock?: components["schemas"]["Stock"][];
         };
         Decision: {
             approve: boolean;
@@ -3482,17 +3674,6 @@ export interface components {
             field: string;
             message: string;
         };
-        Forecast: {
-            /** Format: uuid */
-            menuItemId: string;
-            name: string;
-            /** Format: date */
-            forDay: string;
-            expected: number;
-            low: number;
-            high: number;
-            error: number;
-        };
         GatewayAccount: {
             /** @enum {string} */
             provider: "RAZORPAY";
@@ -3565,13 +3746,6 @@ export interface components {
             /** Format: uuid */
             variantId?: string;
             readonly name?: string;
-        };
-        ItemSales: {
-            /** Format: uuid */
-            menuItemId: string;
-            name: string;
-            quantity: number;
-            revenue: components["schemas"]["Paise"];
         };
         ItemSchedule: {
             /** @enum {string} */
@@ -4151,16 +4325,6 @@ export interface components {
             unit: string;
             readonly name?: string;
         };
-        Recommendation: {
-            /** Format: uuid */
-            id: string;
-            kind: string;
-            headline: string;
-            evidence: {
-                [key: string]: unknown;
-            };
-            confidence?: number;
-        };
         /** @description Browsers send an empty body; the token is in the cookie. */
         RefreshRequest: {
             refreshToken?: string;
@@ -4242,18 +4406,6 @@ export interface components {
             allBranches: boolean;
             permissions: string[];
             standard?: boolean;
-        };
-        SalesPoint: {
-            /** Format: date-time */
-            at: string;
-            orders: number;
-            gross: components["schemas"]["Paise"];
-            discount: components["schemas"]["Paise"];
-            tax: components["schemas"]["Paise"];
-        };
-        SalesReport: {
-            points: components["schemas"]["SalesPoint"][];
-            total: components["schemas"]["Paise"];
         };
         SavedAddress: {
             /** Format: uuid */
@@ -4339,13 +4491,6 @@ export interface components {
             experience?: components["schemas"]["Experience"];
             /** @description Browsers send this back in X-CSRF-Token. */
             csrfToken?: string;
-        };
-        StaffSales: {
-            /** Format: uuid */
-            membershipId: string;
-            name: string;
-            orders: number;
-            averageReadyToServeSeconds?: number;
         };
         StaffSignIn: {
             phone: components["schemas"]["Phone"];
@@ -4912,6 +5057,398 @@ export interface components {
                 /** Format: date-time */
                 connectedAt: string;
             }[];
+        };
+        ItemSales: {
+            /** Format: uuid */
+            menuItemId: string;
+            name: string;
+            quantity: number;
+            revenue: components["schemas"]["Paise"];
+        };
+        /** @description The same number of days just before */
+        DashboardCompare: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            sales: components["schemas"]["Paise"];
+            orders: number;
+            averageOrder: components["schemas"]["Paise"];
+        };
+        TrendPoint: {
+            /** Format: date-time */
+            at: string;
+            orders: number;
+            sales: components["schemas"]["Paise"];
+        };
+        PaymentLine: {
+            method: string;
+            payments: number;
+            amount: components["schemas"]["Paise"];
+            refunded: components["schemas"]["Paise"];
+        };
+        LowStock: {
+            /** Format: uuid */
+            ingredientId: string;
+            name: string;
+            unit: string;
+            quantity: number;
+            reorderLevel?: number | null;
+            /** Format: uuid */
+            branchId: string;
+            branch: string;
+        };
+        BranchLine: {
+            /** Format: uuid */
+            branchId: string;
+            name: string;
+            orders: number;
+            cancelled: number;
+            sales: components["schemas"]["Paise"];
+            averageOrder: components["schemas"]["Paise"];
+            previousSales: components["schemas"]["Paise"];
+        };
+        StaffLine: {
+            /** Format: uuid */
+            membershipId: string;
+            name: string;
+            ordersTaken: number;
+            paymentsTaken: number;
+            amountTaken: components["schemas"]["Paise"];
+            minutesWorked: number;
+        };
+        /** @description Live figures for up to 31 days. Widgets the plan leaves out are null and named in locked. */
+        Dashboard: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            /** Format: uuid */
+            branchId?: string | null;
+            /** @description What customers were charged on orders that still stand, GST and delivery included */
+            sales: components["schemas"]["Paise"];
+            /** @description Items less discounts, before GST and delivery */
+            netSales: components["schemas"]["Paise"];
+            /** @description Bills settled in the period, after bill discounts, however they were paid */
+            paid: components["schemas"]["Paise"];
+            /** @description How many bills were settled */
+            bills: number;
+            /** @description Every order placed, cancelled ones included */
+            orders: number;
+            pending: number;
+            completed: number;
+            cancelled: number;
+            averageOrder: components["schemas"]["Paise"];
+            previous: components["schemas"]["DashboardCompare"];
+            /** @enum {string} */
+            trendBy: "HOUR" | "DAY";
+            trend: components["schemas"]["TrendPoint"][];
+            bestSellers: components["schemas"]["ItemSales"][];
+            payments: components["schemas"]["PaymentLine"][];
+            /** @description Null when the plan has no stock alerts */
+            lowStock?: components["schemas"]["LowStock"][] | null;
+            /** @description Null without branch analytics */
+            branches?: components["schemas"]["BranchLine"][] | null;
+            /** @description Null without staff analytics */
+            staff?: components["schemas"]["StaffLine"][] | null;
+            /** @description Feature codes of widgets the plan leaves out */
+            locked: string[];
+            /** Format: date-time */
+            generatedAt: string;
+        };
+        SalesPoint: {
+            /** Format: date-time */
+            at?: string | null;
+            orders: number;
+            cancelled: number;
+            appOrders: number;
+            gross: components["schemas"]["Paise"];
+            discount: components["schemas"]["Paise"];
+            tax: components["schemas"]["Paise"];
+            delivery: components["schemas"]["Paise"];
+            net: components["schemas"]["Paise"];
+            sales: components["schemas"]["Paise"];
+        };
+        /** @description From the summary tables, which trail live orders by about a minute (asOf) */
+        SalesReport: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            by: string;
+            points: components["schemas"]["SalesPoint"][];
+            total: components["schemas"]["SalesPoint"];
+            previousTotal: components["schemas"]["SalesPoint"];
+            /** Format: date-time */
+            asOf?: string | null;
+        };
+        ItemLine: {
+            /** Format: uuid */
+            menuItemId: string;
+            name: string;
+            category?: string | null;
+            quantity: number;
+            orders: number;
+            /** @description Before order discounts */
+            revenue: components["schemas"]["Paise"];
+            share: number;
+            previousQuantity: number;
+            change?: number | null;
+        };
+        ItemsReport: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            items: components["schemas"]["ItemLine"][];
+            revenue: components["schemas"]["Paise"];
+            /** Format: date-time */
+            asOf?: string | null;
+        };
+        BranchesReport: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            branches: components["schemas"]["BranchLine"][];
+            /** Format: date-time */
+            asOf?: string | null;
+        };
+        StaffReport: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            staff: components["schemas"]["StaffLine"][];
+        };
+        PeakCell: {
+            /** @description 1 is Monday */
+            weekday: number;
+            hour: number;
+            orders: number;
+            sales: components["schemas"]["Paise"];
+        };
+        PeakDay: {
+            weekday: number;
+            days: number;
+            orders: number;
+            sales: components["schemas"]["Paise"];
+        };
+        /** @description Averages per open day */
+        PeaksReport: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            cells: components["schemas"]["PeakCell"][];
+            weekdays: components["schemas"]["PeakDay"][];
+            /** Format: date-time */
+            asOf?: string | null;
+        };
+        ForecastRun: {
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            finishedAt?: string | null;
+            outcome: string | null;
+        };
+        Forecast: {
+            /** Format: uuid */
+            branchId: string;
+            branch: string;
+            /** Format: uuid */
+            menuItemId: string;
+            name: string;
+            expected: number;
+            low: number;
+            high: number;
+            /** @description Average plates off per day in testing */
+            modelError: number;
+            /** @description The same for 'same day last week' */
+            baselineError: number;
+            /** @enum {string} */
+            confidence: "HIGH" | "MEDIUM" | "LOW";
+            explanation: string;
+            historyDays: number;
+            /** Format: date */
+            madeOn: string;
+        };
+        Forecasts: {
+            /** Format: date */
+            day: string;
+            items: components["schemas"]["Forecast"][];
+            /** @description Dishes whose forecast did no better than 'same day last week', so it is not shown */
+            held: number;
+            lastRun?: components["schemas"]["ForecastRun"] | null;
+        };
+        PlanLine: {
+            /** Format: uuid */
+            ingredientId: string;
+            name: string;
+            unit: string;
+            expectedUse: number;
+            highUse: number;
+            onHand: number;
+            buy: number;
+        };
+        PurchasePlan: {
+            /** Format: date */
+            day: string;
+            /** Format: uuid */
+            branchId: string;
+            branch: string;
+            ingredients: components["schemas"]["PlanLine"][];
+            dishesCovered: number;
+            uncovered: string[];
+            basis: string;
+        };
+        ProfitLine: {
+            /** Format: uuid */
+            menuItemId: string;
+            name: string;
+            quantity: number;
+            revenue: components["schemas"]["Paise"];
+            averagePrice: components["schemas"]["Paise"];
+            costPerPlate?: components["schemas"]["Paise"] | null;
+            marginPerPlate?: components["schemas"]["Paise"] | null;
+            marginPercent?: number | null;
+            contribution?: components["schemas"]["Paise"] | null;
+            /** @description Percent of plates with a known cost */
+            costedShare: number;
+        };
+        Profitability: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            items: components["schemas"]["ProfitLine"][];
+            revenue: components["schemas"]["Paise"];
+            cost?: components["schemas"]["Paise"] | null;
+            marginPercent?: number | null;
+        };
+        Split: {
+            key: string;
+            orders: number;
+            sales: components["schemas"]["Paise"];
+        };
+        /** @description Totals only; no customer is named */
+        CustomerPatterns: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            customers: number;
+            newCustomers: number;
+            returning: number;
+            repeatShare: number;
+            ordersPerCustomer: number;
+            daysBetweenOrders?: number | null;
+            guestOrders: number;
+            bySource: components["schemas"]["Split"][];
+            byFulfilment: components["schemas"]["Split"][];
+        };
+        Recommendation: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "PRICE_UP" | "SLOW_ITEM" | "PROMOTE" | "COMBO" | "REDUCE_PURCHASE" | "WASTAGE" | "STAFFING" | "RESTOCK";
+            /** Format: uuid */
+            branchId?: string | null;
+            headline: string;
+            /** @description The figures the suggestion rests on, and basis: the rule in words */
+            evidence: {
+                [key: string]: unknown;
+            };
+            confidence?: number | null;
+            /** @enum {string|null} */
+            level?: "HIGH" | "MEDIUM" | "LOW" | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            refreshedAt: string;
+            /** Format: date-time */
+            dismissedAt?: string | null;
+            /** Format: date-time */
+            appliedAt?: string | null;
+        };
+        Question: {
+            id: string;
+            text: string;
+            feature: string;
+        };
+        AssistantCatalog: {
+            questions: components["schemas"]["Question"][];
+            /** @description False until an AI provider is set up; only set questions are answered until then */
+            modelConnected: boolean;
+            questionsLeft?: number | null;
+        };
+        /** @description Give questionId, or question when an AI model is connected */
+        AskInput: {
+            /** Format: uuid */
+            conversationId?: string;
+            /** @description One of the set questions */
+            questionId?: string;
+            /** @description Typed question; needs an AI model */
+            question?: string;
+            /** Format: uuid */
+            branchId?: string;
+        };
+        AnswerSource: {
+            tool: string;
+            arguments: {
+                [key: string]: unknown;
+            };
+            rows: number;
+        };
+        Answer: {
+            /** Format: uuid */
+            conversationId: string;
+            questionId?: string | null;
+            text: string;
+            sources: components["schemas"]["AnswerSource"][];
+            rows: {
+                [key: string]: unknown;
+            }[];
+            questionsLeft?: number | null;
+            /** @description platform for set questions, else the model's name */
+            answeredBy: string;
+        };
+        /** @description Totals across restaurants only */
+        PlatformAnalytics: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            restaurants: number;
+            activeRestaurants: number;
+            orderingRestaurants: number;
+            orders: number;
+            sales: components["schemas"]["Paise"];
+            averageOrder: components["schemas"]["Paise"];
+            days: {
+                /** Format: date */
+                day: string;
+                orders: number;
+                sales: components["schemas"]["Paise"];
+            }[];
+            plans: {
+                plan: string;
+                restaurants: number;
+            }[];
+            setQuestions: number;
+            modelQuestions: number;
+            openRecommendations: number;
+            lastForecastRun?: {
+                /** Format: date-time */
+                startedAt: string;
+                /** Format: date-time */
+                finishedAt?: string | null;
+                outcome?: string | null;
+                restaurants?: number;
+                shown?: number;
+            } | null;
+            /** Format: date-time */
+            summariesAsOf?: string | null;
         };
     };
     responses: {
@@ -9959,6 +10496,10 @@ export interface operations {
     getDashboard: {
         parameters: {
             query?: {
+                /** @description Defaults to today, or the last 28 days for insights */
+                from?: string;
+                /** @description Defaults to today */
+                to?: string;
                 branchId?: components["parameters"]["BranchId"];
             };
             header?: never;
@@ -9987,6 +10528,8 @@ export interface operations {
             401: components["responses"]["E401"];
             402: components["responses"]["E402"];
             403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            422: components["responses"]["E422"];
         };
     };
     getSales: {
@@ -9995,6 +10538,8 @@ export interface operations {
                 from: string;
                 to: string;
                 branchId?: components["parameters"]["BranchId"];
+                /** @description HOUR only for up to two days */
+                by?: "HOUR" | "DAY" | "WEEK" | "MONTH";
             };
             header?: never;
             path?: never;
@@ -10022,6 +10567,8 @@ export interface operations {
             401: components["responses"]["E401"];
             402: components["responses"]["E402"];
             403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            422: components["responses"]["E422"];
         };
     };
     getItemSales: {
@@ -10046,7 +10593,7 @@ export interface operations {
                     "application/json": {
                         success: boolean;
                         message: string;
-                        data: components["schemas"]["ItemSales"][];
+                        data: components["schemas"]["ItemsReport"];
                         /** Format: date-time */
                         timestamp: string;
                         correlationId: string;
@@ -10057,6 +10604,8 @@ export interface operations {
             401: components["responses"]["E401"];
             402: components["responses"]["E402"];
             403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            422: components["responses"]["E422"];
         };
     };
     getBranchSales: {
@@ -10064,7 +10613,6 @@ export interface operations {
             query: {
                 from: string;
                 to: string;
-                branchId?: components["parameters"]["BranchId"];
             };
             header?: never;
             path?: never;
@@ -10081,7 +10629,7 @@ export interface operations {
                     "application/json": {
                         success: boolean;
                         message: string;
-                        data: components["schemas"]["BranchSales"][];
+                        data: components["schemas"]["BranchesReport"];
                         /** Format: date-time */
                         timestamp: string;
                         correlationId: string;
@@ -10092,6 +10640,8 @@ export interface operations {
             401: components["responses"]["E401"];
             402: components["responses"]["E402"];
             403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            422: components["responses"]["E422"];
         };
     };
     getStaffSales: {
@@ -10116,7 +10666,7 @@ export interface operations {
                     "application/json": {
                         success: boolean;
                         message: string;
-                        data: components["schemas"]["StaffSales"][];
+                        data: components["schemas"]["StaffReport"];
                         /** Format: date-time */
                         timestamp: string;
                         correlationId: string;
@@ -10127,11 +10677,17 @@ export interface operations {
             401: components["responses"]["E401"];
             402: components["responses"]["E402"];
             403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            422: components["responses"]["E422"];
         };
     };
     getForecasts: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Today to a week ahead; defaults to tomorrow */
+                day?: string;
+                branchId?: components["parameters"]["BranchId"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -10147,7 +10703,7 @@ export interface operations {
                     "application/json": {
                         success: boolean;
                         message: string;
-                        data: components["schemas"]["Forecast"][];
+                        data: components["schemas"]["Forecasts"];
                         /** Format: date-time */
                         timestamp: string;
                         correlationId: string;
@@ -10158,11 +10714,15 @@ export interface operations {
             401: components["responses"]["E401"];
             402: components["responses"]["E402"];
             403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            422: components["responses"]["E422"];
         };
     };
-    getRecommendations: {
+    listRecommendations: {
         parameters: {
-            query?: never;
+            query?: {
+                status?: "OPEN" | "DISMISSED" | "APPLIED";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -10186,6 +10746,37 @@ export interface operations {
                 };
             };
             400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            422: components["responses"]["E422"];
+        };
+    };
+    listAssistantQuestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["AssistantCatalog"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
             401: components["responses"]["E401"];
             402: components["responses"]["E402"];
             403: components["responses"]["E403"];
@@ -10224,8 +10815,8 @@ export interface operations {
             401: components["responses"]["E401"];
             402: components["responses"]["E402"];
             403: components["responses"]["E403"];
-            409: components["responses"]["E409"];
             422: components["responses"]["E422"];
+            503: components["responses"]["E503"];
         };
     };
     listAudit: {
@@ -12601,6 +13192,440 @@ export interface operations {
                     };
                 };
             };
+            401: components["responses"]["E401"];
+            403: components["responses"]["E403"];
+        };
+    };
+    exportSales: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                branchId?: components["parameters"]["BranchId"];
+                /** @description HOUR only for up to two days */
+                by?: "HOUR" | "DAY" | "WEEK" | "MONTH";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description File */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            422: components["responses"]["E422"];
+        };
+    };
+    exportItemSales: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                branchId?: components["parameters"]["BranchId"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description File */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            422: components["responses"]["E422"];
+        };
+    };
+    getPeaks: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                branchId?: components["parameters"]["BranchId"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["PeaksReport"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            422: components["responses"]["E422"];
+        };
+    };
+    exportPeaks: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                branchId?: components["parameters"]["BranchId"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description File */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            422: components["responses"]["E422"];
+        };
+    };
+    exportBranchSales: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description File */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            422: components["responses"]["E422"];
+        };
+    };
+    exportStaffSales: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                branchId?: components["parameters"]["BranchId"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description File */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            422: components["responses"]["E422"];
+        };
+    };
+    getPurchasePlan: {
+        parameters: {
+            query: {
+                /** @description Today to a week ahead; defaults to tomorrow */
+                day?: string;
+                branchId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["PurchasePlan"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            422: components["responses"]["E422"];
+        };
+    };
+    getProfitability: {
+        parameters: {
+            query?: {
+                /** @description Defaults to today, or the last 28 days for insights */
+                from?: string;
+                /** @description Defaults to today */
+                to?: string;
+                branchId?: components["parameters"]["BranchId"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["Profitability"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            422: components["responses"]["E422"];
+        };
+    };
+    getCustomerPatterns: {
+        parameters: {
+            query?: {
+                /** @description Defaults to today, or the last 28 days for insights */
+                from?: string;
+                /** @description Defaults to today */
+                to?: string;
+                branchId?: components["parameters"]["BranchId"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["CustomerPatterns"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            422: components["responses"]["E422"];
+        };
+    };
+    refreshRecommendations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["Recommendation"][];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+        };
+    };
+    dismissRecommendation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["Recommendation"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            409: components["responses"]["E409"];
+        };
+    };
+    applyRecommendation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["Recommendation"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            401: components["responses"]["E401"];
+            402: components["responses"]["E402"];
+            403: components["responses"]["E403"];
+            404: components["responses"]["E404"];
+            409: components["responses"]["E409"];
+        };
+    };
+    adminAnalytics: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        message: string;
+                        data: components["schemas"]["PlatformAnalytics"];
+                        /** Format: date-time */
+                        timestamp: string;
+                        correlationId: string;
+                    };
+                };
+            };
+            400: components["responses"]["E400"];
             401: components["responses"]["E401"];
             403: components["responses"]["E403"];
         };

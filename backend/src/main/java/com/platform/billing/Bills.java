@@ -666,24 +666,4 @@ class Bills {
         }
         outbox.publish(jdbc, "billing.events", type, tenant, bill == null ? branch : bill, payload);
     }
-
-    BillData.Dashboard dashboard(Actor actor, UUID branchId) {
-        if (branchId != null) {
-            actor.requireBranch(branchId);
-        }
-        LocalDate today = LocalDate.now(clock.withZone(INDIA));
-        java.time.Instant from = today.atStartOfDay(INDIA).toInstant();
-        java.time.Instant to = today.plusDays(1).atStartOfDay(INDIA).toInstant();
-        return transactions.in(actor.tenant(), () -> {
-            record Money(long revenue, long bills) {}
-            Money m = jdbc.sql("""
-                    SELECT coalesce(sum(total_paise), 0) AS revenue, count(*) AS bills FROM bill WHERE tenant_id = current_tenant() AND status = 'SETTLED'
-                       AND settled_at >= :from AND settled_at < :to AND (:all OR branch_id = ANY(:mine::uuid[])) AND (:branch::uuid IS NULL OR branch_id = :branch::uuid)""")
-                    .param("from", Timestamp.from(from)).param("to", Timestamp.from(to)).param("all", actor.allBranches())
-                    .param("mine", actor.branchIds().stream().map(UUID::toString).toArray(String[]::new)).param("branch", branchId).query(Money.class).single();
-            BillableOrders.Day day = orders.day(actor, branchId, from, to);
-            return new BillData.Dashboard(m.revenue(), day.orders(), day.pending(), day.completed(), day.cancelled(), m.bills() == 0 ? 0 : Math.round((double) m.revenue() / m.bills()),
-                    day.bestSellers().stream().map(x -> new BillData.Sales(x.menuItemId(), x.name(), x.quantity(), x.revenue())).toList());
-        });
-    }
 }

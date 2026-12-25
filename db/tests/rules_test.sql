@@ -3,7 +3,7 @@
 SET client_min_messages = notice;
 \o /dev/null
 BEGIN;
-CREATE SCHEMA t; GRANT USAGE ON SCHEMA t TO app_user, app_relay, app_admin;
+CREATE SCHEMA t; GRANT USAGE ON SCHEMA t TO app_user, app_relay, app_admin, app_forecast;
 CREATE FUNCTION t.ok(name text, pass boolean) RETURNS void LANGUAGE plpgsql AS $$
 BEGIN IF pass IS NOT TRUE THEN RAISE EXCEPTION 'FAILED: %', name; END IF; RAISE NOTICE 'ok   %', name; END $$;
 CREATE FUNCTION t.refused(name text, q text) RETURNS void LANGUAGE plpgsql AS $$
@@ -343,4 +343,37 @@ SELECT t.refused('Super Admin reading a restaurant''s Borzo token', 'SELECT seal
 SELECT t.refused('Super Admin reading a delivery app''s secret', 'SELECT sealed_secret FROM provider_connection');
 SELECT t.ok('Super Admin sees who asked for which app', (SELECT count(*) = 1 FROM (SELECT provider, status FROM provider_connection) x));
 RESET ROLE;
+-- ---- Phase 9: summaries, forecasts, suggestions and the assistant ------------------------------------
+RESET ROLE;
+INSERT INTO item_daily (tenant_id, branch_id, menu_item_id, day, quantity, revenue_paise) VALUES (:A, :A, :A, current_date - 1, 5, 70000), (:B, :B, :B, current_date - 1, 2, 28000);
+INSERT INTO ai_message (tenant_id, conversation_id, user_id, question, answer, kind) VALUES (:A, :A, :U, 'What is my busiest day?', 'Saturday', 'SET');
+SET LOCAL ROLE app_user;
+SELECT set_config('app.tenant_id', :A, true), set_config('app.user_id', '', true);
+SELECT t.ok('a restaurant sees only its own dish summaries', (SELECT count(*) = 1 FROM item_daily));
+SELECT t.refused('a restaurant writing its own forecast', format('INSERT INTO forecast (tenant_id, branch_id, menu_item_id, for_day, made_on, expected, low, high, model, model_error, baseline_error) VALUES (%L,%L,%L,current_date+1,current_date,1,0,2,''x'',1,2)', :A, :A, :A));
+SELECT t.refused('rewriting an assistant answer', format('UPDATE ai_message SET answer = ''Monday'' WHERE tenant_id = %L', :A));
+SELECT t.refused('deleting an assistant answer', format('DELETE FROM ai_message WHERE tenant_id = %L', :A));
+SELECT t.refused('an empty question', format('INSERT INTO ai_message (tenant_id, conversation_id, user_id, question, kind) VALUES (%L, %L, %L, '''', ''SET'')', :A, :A, :U));
+SELECT t.ok('the summary job finds a restaurant''s changed day without a tenant set', EXISTS (SELECT 1 FROM rollup_days_changed('-infinity', now()) WHERE tenant_id = :A));
+INSERT INTO recommendation (tenant_id, kind, headline, evidence, dedupe_key) VALUES (:A, 'PROMOTE', 'Feature Kulfi', '{}', 'PROMOTE:kulfi');
+SELECT t.refused('the same open suggestion twice', format('INSERT INTO recommendation (tenant_id, kind, headline, evidence, dedupe_key) VALUES (%L, ''PROMOTE'', ''Again'', ''{}'', ''PROMOTE:kulfi'')', :A));
+SELECT t.refused('a suggestion of an unknown kind', format('INSERT INTO recommendation (tenant_id, kind, headline, evidence, dedupe_key) VALUES (%L, ''GUESS'', ''x'', ''{}'', ''GUESS:1'')', :A));
+SELECT t.refused('changing what a suggestion is about', format('UPDATE recommendation SET kind = ''PRICE_UP'' WHERE tenant_id = %L', :A));
+SELECT t.refused('a suggestion both dismissed and done', format('UPDATE recommendation SET dismissed_at = now(), applied_at = now() WHERE tenant_id = %L', :A));
+UPDATE recommendation SET dismissed_at = now() WHERE tenant_id = :A;
+INSERT INTO recommendation (tenant_id, kind, headline, evidence, dedupe_key) VALUES (:A, 'PROMOTE', 'Feature Kulfi', '{}', 'PROMOTE:kulfi');
+SELECT t.ok('a dismissed suggestion can be found again later', (SELECT count(*) = 2 FROM recommendation));
+SELECT set_config('app.tenant_id', :B, true);
+SELECT t.ok('another restaurant sees none of the suggestions or answers', (SELECT count(*) = 0 FROM recommendation) AND (SELECT count(*) = 0 FROM ai_message));
+RESET ROLE;
+SET LOCAL ROLE app_forecast;
+SELECT t.refused('the forecast job reading orders', 'SELECT 1 FROM orders');
+SELECT t.refused('the forecast job reading customers', 'SELECT 1 FROM customer');
+SELECT t.refused('the forecast job reading payments', 'SELECT 1 FROM payment');
+SELECT t.ok('the forecast job sees only Elite Plus restaurants'' sales', (SELECT array_agg(DISTINCT tenant_id) FROM item_daily) = ARRAY[:B::uuid]);
+SELECT t.refused('the forecast job writing for a restaurant without the plan', format('INSERT INTO forecast (tenant_id, branch_id, menu_item_id, for_day, made_on, expected, low, high, model, model_error, baseline_error) VALUES (%L,%L,%L,current_date+1,current_date,1,0,2,''x'',1,2)', :A, :A, :A));
+INSERT INTO forecast (tenant_id, branch_id, menu_item_id, for_day, made_on, expected, low, high, model, model_error, baseline_error) VALUES (:B, :B, :B, current_date + 1, current_date, 3, 1, 5, 'weekday-smoothing-v1', 1, 2);
+SELECT t.refused('a forecast outside its own range', format('INSERT INTO forecast (tenant_id, branch_id, menu_item_id, for_day, made_on, expected, low, high, model, model_error, baseline_error) VALUES (%L,%L,%L,current_date+2,current_date,9,1,5,''x'',1,2)', :B, :B, :B));
+RESET ROLE;
+SELECT t.ok('a forecast is shown only when it beat last week', (SELECT is_shown FROM forecast WHERE tenant_id = :B));
 ROLLBACK;

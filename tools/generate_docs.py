@@ -71,7 +71,7 @@ AREAS = {
     "Billing and payments": "bill bill_line invoice_series invoice credit_note register_shift gateway_account gateway_credential payment refund settlement settlement_item webhook_event",
     "Inventory and purchasing": "unit ingredient recipe recipe_line stock_batch stock_movement stock_balance stock_transfer stock_transfer_line supplier purchase_order purchase_order_line goods_receipt goods_receipt_line",
     "Delivery, integrations and messages": "delivery_zone delivery_partner delivery logistics_account logistics_booking logistics_event provider_connection provider_item_mapping provider_sync_log provider_event provider_task notification_template device_token notification outbox_event consumed_event",
-    "Reports and AI": "sales_hourly item_daily forecast recommendation ai_message",
+    "Reports and AI": "sales_hourly item_daily rollup_state forecast forecast_run recommendation ai_message",
 }
 
 

@@ -79,5 +79,5 @@ test('an order goes from the floor through the kitchen to a paid, printed bill',
   // The kitchen screen forgets the order once it is paid, and the table is free again.
   await expect(kitchen.getByRole('article', { name: /Table T1/ })).toBeHidden({ timeout: 15_000 });
   await go(page, 'Overview');
-  await expect(page.getByRole('region', { name: 'Today' }).getByText('₹379.00').first()).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Sales and orders' }).getByText('₹379.00').first()).toBeVisible();
 });

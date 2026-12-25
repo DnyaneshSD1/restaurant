@@ -9,6 +9,7 @@ services:
       APP_PASSWORD: ${APP_PASSWORD:?}
       RELAY_PASSWORD: ${RELAY_PASSWORD:?}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?}
+      FORECAST_PASSWORD: ${FORECAST_PASSWORD:?}
     volumes:
       - postgres:/var/lib/postgresql/data
       - ./infra/postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
@@ -88,6 +89,11 @@ services:
       PLATFORM_STATE_CODE: ${PLATFORM_STATE_CODE:-}
       PLATFORM_ADDRESS: ${PLATFORM_ADDRESS:-}
       SPRING_PROFILES_ACTIVE: local
+  forecast:
+    profiles: [app]
+    build: ./tools/forecast
+    depends_on: { postgres: { condition: service_healthy } }
+    environment: { PGHOST: postgres, PGDATABASE: platform, FORECAST_PASSWORD: "${FORECAST_PASSWORD}" }
   web:
     profiles: [app]
     build: { context: ., dockerfile: web/Dockerfile }

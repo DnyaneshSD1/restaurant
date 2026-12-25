@@ -11,10 +11,37 @@ Updated 25 December 2026. A feature is complete only when its backend, frontend,
 | 5. Inventory, purchasing and delivery | Complete |
 | 6. Subscriptions and payments | Complete |
 | 7. Customer experience | Complete, except the store listings, which need your developer accounts |
-| 8. Third-party integrations | Built and tested. Closes when CI passes |
-| 9. Analytics and AI | Next |
+| 8. Third-party integrations | Complete, with no Zomato or Swiggy adapter until they approve the platform |
+| 9. Analytics and AI | Built and tested. Closes when CI passes. Typed questions wait for an AI provider |
+| 10. Hardening and launch | Next |
 
-Phase 8 had no exit test of its own in the brief. Its requirements were taken from section H: orders received where official APIs permit, items matched, availability and status synchronised where supported, external references kept, no duplicates, webhook retries, integration logs, failures handled gracefully, and the restaurant working when an integration is unavailable. Each is covered in `integration/DeliveryAppTest`, using a test-only adapter in place of an approved one, and `logistics/BorzoTest`, against a Borzo stand-in that follows Borzo's public documentation.
+Phase 9 had no exit test of its own in the brief. Its requirements were taken from section A (the dashboard) and section 12 (AI): sales and order figures with date and branch filters that respect the plan, business analytics, forecasting, recommendations based on the restaurant's own data with explanations and confidence, the six example questions answered, no data from another restaurant, and no sensitive customer or payment data sent to an AI provider. They are covered in `analytics/AnalyticsTest`, `ai/InsightsTest`, `superadmin/SuperAdminTest`, the Python job's tests (one against PostgreSQL) and the browser journey `insights.spec.ts`.
+
+## Phase 9
+
+| Feature | Backend | Web | Apps |
+|---|---|---|---|
+| Dashboard: sales, net sales, bills settled, orders by state, average order, comparison with the period before, hourly or daily chart, best sellers, payments taken | Done, live, up to 31 days | Done, with date and branch filters | Today at one branch |
+| Dashboard widgets by plan: low stock (Pro), branches and employee activity (Elite) | Done | Done, says which plan | Low stock |
+| Summary tables kept up to date every minute, late changes corrected | Done | Shows "figures up to" | Not planned |
+| Reports: sales by hour, day, week or month; dishes; busy days and hours; branches; staff; CSV for each | Done, up to a year (staff 93 days) | Done | Not planned |
+| Forecasts per dish and branch for the next seven days, with a range, an explanation and how sure, shown only when better than "same day last week" | Nightly Python job | Done | Not planned |
+| What to have in stock tomorrow, from the forecasts and what each plate really used | Done | Done | Not planned |
+| Suggestions: raise a price, promote, slow sellers, combos, staffing, wastage, buying less, tomorrow's buying; each with its figures and a confidence | Done, nightly and on request | Done, with done and dismiss | Not planned |
+| Profitability per dish after ingredients | Done | Done | Not planned |
+| Customer ordering patterns, in totals | Done | Done | Not planned |
+| Assistant: the six example questions answered from the restaurant's figures, with sources | Done | Done | Not planned |
+| Assistant: typed questions | Ready for a model; refused until one is connected | Says so | Not planned |
+| Super Admin analytics: totals across restaurants, plans, AI use, nightly job health | Done | Done | Not planned |
+
+Decisions in this phase:
+
+- **No AI model is connected**, as you chose. The six questions from the brief are answered by the platform itself, from the same tenant-scoped reads a model would get, so owners get answers now. Typed questions return a clear "not connected yet". When a provider is chosen (Claude on Amazon Bedrock in Mumbai or Hyderabad keeps data in India), one class implementing `AssistantModel` is added; the tools, monthly allowance (300 typed questions on Elite Plus), logging and tests are already in place.
+- **Suggestions come from fixed rules, not a language model**, so each one can show the figures and the rule behind it. Its confidence grows with the days and plates that back it. A dismissed suggestion stays quiet for 30 days; one that stops being true disappears at the next refresh.
+- **Forecasts are made by a small Python job** (weekday-seasonal smoothing), tested each night on the last 14 open days against "same day last week"; a forecast that does not beat that rule is not shown. It needs about six weeks of a dish's sales. The job logs in as its own database role, which reads only daily dish totals of Elite Plus restaurants and writes forecasts.
+- **Dish cost is what the stock ledger says each plate used**, at the price paid, so variants, add-ons and price changes count. Dishes without recipes show "cost not known" rather than a guess.
+- **The dashboard reads live orders; reports read summary tables** that trail by about a minute and say how current they are. Sales are what customers were charged on orders that still stand (GST and delivery included); net sales are items less discounts.
+- **Super Admin sees totals only**: no restaurant's name, dishes or customers appear in platform analytics.
 
 ## Phase 8
 
@@ -168,11 +195,12 @@ Decisions in this phase:
 
 | Where | Count | What |
 |---|---|---|
-| Database | 145 | Isolation, order rules, money, stock ledger and cost, purchasing, transfers, delivery, bills, invoices, payments and links, refunds, the register, subscription invoices, Razorpay tokens, message queue, saved addresses, order history, reviews, reserved slugs, delivery-app orders and connections, Borzo accounts and bookings |
-| Backend | 226 | Over HTTP with real PostgreSQL and Redis; the live path with an in-process Kafka and a real WebSocket; Razorpay and Borzo through stand-in servers; delivery apps through a test-only adapter |
-| Web | 159 | Screens, the live connection, the client, server reads and app-link files |
-| Browser, end to end | 13 journeys at 2 sizes | Real website, API, Kafka and WebSocket, with accessibility checks; the QR journey is timed |
-| Mobile | 79 | Client, session, sign-in, work, kitchen, deliveries, stock, bills, live and customer screens, with large text in both themes |
+| Database | 164 | Isolation, order rules, money, stock ledger and cost, purchasing, transfers, delivery, bills, invoices, payments and links, refunds, the register, subscription invoices, Razorpay tokens, message queue, saved addresses, order history, reviews, reserved slugs, delivery-app orders and connections, Borzo accounts and bookings, summaries, forecasts and the forecast job's role, suggestions, assistant records |
+| Backend | 237 | Over HTTP with real PostgreSQL and Redis; the live path with an in-process Kafka and a real WebSocket; Razorpay and Borzo through stand-in servers; delivery apps through a test-only adapter; the assistant's model path through a stand-in |
+| Web | 171 | Screens, charts, the live connection, the client, server reads and app-link files |
+| Browser, end to end | 14 journeys at 2 sizes | Real website, API, Kafka and WebSocket, with accessibility checks; the QR journey is timed |
+| Forecast job | 10 | The model, the backtest and the job against PostgreSQL |
+| Mobile | 84 | Client, session, sign-in, work, today, kitchen, deliveries, stock, bills, live and customer screens, with large text in both themes |
 
 ## Needed from outside
 
@@ -187,6 +215,7 @@ Decisions in this phase:
 9. **An Apple Developer account and a Google Play developer account**, with the app names, icons, privacy details and screenshots the stores ask for. Then an Android upload key, the Play app signing fingerprint (`ANDROID_APP_CERT_SHA256`) and the Apple team ID (`APPLE_APP_ID`), and the website's final address for app links.
 10. **Zomato and Swiggy approval as integration partners**, and their API documents. An adapter is written for each once they arrive. Alternatively, an UrbanPiper agreement, whose API is public.
 11. **A Borzo business account** in Borzo's test environment, to watch the first real quote, booking and callbacks before restaurants use it live.
+12. **A choice of AI provider** for typed questions, with an account in an Indian region (for example Amazon Bedrock in ap-south-1), so an `AssistantModel` can be added.
 
 ## Known limits and debt
 
@@ -212,3 +241,8 @@ Decisions in this phase:
 - Delivery-app orders are priced from the restaurant's own menu; the app's own price and commission are not recorded, so reports show menu prices for them.
 - Proration counts whole days left and ignores the hours, in the restaurant's favour.
 - Password, lockout and privacy rules need a security review before a pilot.
+- Forecasts need about six weeks of a dish's sales, and suggestions at least two weeks; a new restaurant sees none at first, and the screens say so.
+- The forecast job runs once a night in its own container; if it fails, the last forecasts stay and Super Admin analytics shows the failure. It has run only here and in CI.
+- Item revenue in reports is before order-level discounts, which are not split across dishes. Sales come from orders, so a discount given on the bill shows only in the dashboard's "Paid" figure, not in sales or reports.
+- The heatmap of busy hours is read by mouse or as a table; it has no arrow-key reading of its own.
+- Customer patterns count only orders tied to a customer account; walk-ins appear as a total.

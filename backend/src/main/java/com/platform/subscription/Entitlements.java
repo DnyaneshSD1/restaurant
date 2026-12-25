@@ -52,6 +52,28 @@ public class Entitlements {
         return connection.sql("SELECT coalesce(bool_or(included), false) FROM tenant_entitlement WHERE tenant_id = ? AND feature_code = ?").param(tenantId).param(feature).query(Boolean.class).single();
     }
 
+    /**
+     * Counts one use of a metered feature, such as a question to an AI model, inside the caller's transaction.
+     * Refuses once this month's allowance is used; a refusal changes nothing.
+     */
+    public int consume(JdbcClient connection, UUID tenantId, String feature) {
+        Integer limit = connection.sql("SELECT monthly_limit FROM tenant_entitlement WHERE tenant_id = ? AND feature_code = ? AND included").param(tenantId).param(feature)
+                .query(Integer.class).optional().orElse(null);
+        connection.sql("INSERT INTO usage_counter (tenant_id, feature_code, month, used) VALUES (?, ?, date_trunc('month', now())::date, 0) ON CONFLICT DO NOTHING")
+                .param(tenantId).param(feature).update();
+        return connection.sql("UPDATE usage_counter SET used = used + 1 WHERE tenant_id = ? AND feature_code = ? AND month = date_trunc('month', now())::date AND (?::int IS NULL OR used < ?::int) RETURNING used")
+                .param(tenantId).param(feature).param(limit).param(limit).query(Integer.class).optional()
+                .orElseThrow(() -> new ApiException(ErrorCode.USAGE_LIMIT_REACHED, "This month's allowance is used up. It starts again on the 1st."));
+    }
+
+    /** Uses left this month, or null when the feature has no limit. */
+    public Integer left(JdbcClient connection, UUID tenantId, String feature) {
+        return connection.sql("""
+                SELECT e.monthly_limit - coalesce(u.used, 0) FROM tenant_entitlement e
+                  LEFT JOIN usage_counter u ON u.tenant_id = e.tenant_id AND u.feature_code = e.feature_code AND u.month = date_trunc('month', now())::date
+                 WHERE e.tenant_id = ? AND e.feature_code = ?""").param(tenantId).param(feature).query(Integer.class).optional().orElse(null);
+    }
+
     public All all(JdbcClient connection, TenantContext tenant) {
         List<Feature> features = connection.sql("""
                 SELECT e.feature_code AS feature, e.included, e.monthly_limit, CASE WHEN e.monthly_limit IS NOT NULL THEN coalesce(u.used, 0) END AS used_this_month, e.lowest_plan

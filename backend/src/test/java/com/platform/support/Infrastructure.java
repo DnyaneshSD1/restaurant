@@ -21,7 +21,7 @@ public class Infrastructure implements ApplicationContextInitializer<Configurabl
             return Map.of("DB_URL", database, "REDIS_URL", System.getenv("TEST_REDIS_URL"));
         }
         PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:16-alpine").withUsername("postgres")
-                .withEnv("OWNER_PASSWORD", "owner").withEnv("APP_PASSWORD", "app").withEnv("RELAY_PASSWORD", "relay").withEnv("ADMIN_PASSWORD", "admin")
+                .withEnv("OWNER_PASSWORD", "owner").withEnv("APP_PASSWORD", "app").withEnv("RELAY_PASSWORD", "relay").withEnv("ADMIN_PASSWORD", "admin").withEnv("FORECAST_PASSWORD", "forecast")
                 .withCopyFileToContainer(MountableFile.forHostPath("../infra/postgres/init-roles.sh", 0755), "/docker-entrypoint-initdb.d/10-roles.sh");
         GenericContainer<?> redis = new GenericContainer<>("redis:7-alpine").withExposedPorts(6379);
         postgres.start();

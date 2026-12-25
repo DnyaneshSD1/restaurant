@@ -4,8 +4,7 @@ import { QueryView } from '~/components/query-view';
 import { Notice } from '~/components/ui';
 import { api, body, unwrap } from '~/lib/api';
 import { useCan, type Me } from '~/lib/session';
-import { formatMoney } from '~/lib/format';
-import { usePollWhenOffline } from '~/lib/live';
+import { Dashboard } from '~/features/analytics/dashboard';
 import { useBranches, useTables } from './shared';
 
 const plans = { BASIC: 'Basic', PRO: 'Pro', ELITE: 'Elite', ELITE_PLUS: 'Elite Plus' };
@@ -26,7 +25,7 @@ export function RestaurantOverview({ me }: { me: Me }) {
           <p className="mb-6 text-lg text-ink-soft">{plans[e.plan]} plan, {states[e.subscriptionStatus].toLowerCase()}</p>
           {e.subscriptionStatus === 'GRACE' && <div className="mb-6"><Notice tone="error">Your last payment did not go through. New orders stop when the grace period ends.</Notice></div>}
           {e.subscriptionStatus === 'EXPIRED' && <div className="mb-6"><Notice tone="error">Your subscription has expired. You can finish open orders and bills, but not take new ones.</Notice></div>}
-          <Today />
+          <Dashboard />
           <Setup />
           <h2 className="mb-3 text-xl font-bold">What your plan includes</h2>
           <ul className="grid gap-px overflow-hidden rounded-card border border-line bg-line sm:grid-cols-2 xl:grid-cols-3">
@@ -72,34 +71,6 @@ function Setup() {
       <ol className="divide-y divide-line rounded-card border border-line bg-surface">
         {steps.map(([label, to, done]) => <li key={label} className="flex min-h-14 items-center justify-between gap-3 px-4"><Link to={to} className="flex min-h-12 items-center font-semibold underline">{label}</Link><span className={done ? 'text-ready' : 'text-ink-soft'}>{done ? 'Done' : 'To do'}</span></li>)}
       </ol>
-    </section>
-  );
-}
-
-/** Today's takings and orders, counted in India's time, refreshed as bills are paid. */
-function Today() {
-  const can = useCan();
-  const poll = usePollWhenOffline(60_000);
-  const q = useQuery({ queryKey: ['dashboard'], enabled: can('report.basic'), refetchInterval: poll, queryFn: () => unwrap(api.GET('/dashboard')) });
-  if (!can('report.basic')) return null;
-  return (
-    <section aria-labelledby="today" className="mb-10">
-      <h2 id="today" className="mb-3 text-xl font-bold">Today</h2>
-      <QueryView query={q}>{(d) => (
-        <>
-          <dl className="grid gap-px overflow-hidden rounded-card border border-line bg-line sm:grid-cols-3 xl:grid-cols-6">
-            {([['Paid today', formatMoney(d.revenueToday)], ['Orders', d.orders], ['Open', d.pending], ['Completed', d.completed], ['Cancelled', d.cancelled], ['Average bill', formatMoney(d.averageOrder)]] as const).map(([label, value]) => (
-              <div key={label} className="bg-surface px-4 py-3"><dt className="text-sm text-ink-soft">{label}</dt><dd className="text-2xl font-bold">{value}</dd></div>
-            ))}
-          </dl>
-          {d.bestSellers.length > 0 && (
-            <>
-              <h3 className="mb-2 mt-5 font-bold">Best sellers today</h3>
-              <ol className="list-decimal space-y-1 pl-6">{d.bestSellers.map((b) => <li key={b.name}>{b.name}, {b.quantity} sold</li>)}</ol>
-            </>
-          )}
-        </>
-      )}</QueryView>
     </section>
   );
 }

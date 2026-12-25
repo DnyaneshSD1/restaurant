@@ -5,7 +5,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { vi } from 'vitest';
 import type { Schemas } from './lib/api';
 
-export type Call = { method: string; path: string; body: unknown; headers: Headers };
+export type Call = { method: string; path: string; query: URLSearchParams; body: unknown; headers: Headers };
 type Reply = { status?: number; data?: unknown; code?: string; message?: string; fields?: Schemas['FieldError'][]; nextCursor?: string };
 
 /** Answers the real client with the API's envelope. An unexpected call fails the test. */
@@ -14,7 +14,8 @@ export function mockApi(routes: Record<string, Reply | ((c: Call) => Reply)>) {
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
     const text = await request.text();
-    const call = { method: request.method, path: new URL(request.url).pathname.replace('/api/v1', ''), body: parse(text), headers: request.headers };
+    const url = new URL(request.url);
+    const call = { method: request.method, path: url.pathname.replace('/api/v1', ''), query: url.searchParams, body: parse(text), headers: request.headers };
     calls.push(call);
     const route = routes[`${call.method} ${call.path}`];
     if (!route) throw new Error(`Unexpected call: ${call.method} ${call.path}`);

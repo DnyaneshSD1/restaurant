@@ -15,10 +15,27 @@ class SuperAdminTest extends IntegrationTest {
     @Test
     void nobodyElseReachesTheAdminApi() {
         Caller restaurantOwner = signedIn(newMember(newRestaurant("Spice House", "ELITE_PLUS"), "OWNER"));
-        for (String path : List.of("/admin/overview", "/admin/restaurants", "/admin/registrations", "/admin/audit-log", "/admin/settings", "/admin/feature-flags")) {
+        for (String path : List.of("/admin/overview", "/admin/restaurants", "/admin/registrations", "/admin/audit-log", "/admin/settings", "/admin/feature-flags", "/admin/analytics")) {
             restaurantOwner.get(path).refused(403, "FORBIDDEN");
             browser().get(path).refused(401, "UNAUTHENTICATED");
         }
+    }
+
+    @Test
+    void platformAnalyticsShowTotalsAcrossRestaurantsOnly() {
+        UUID tenant = newRestaurant("Spice House", "ELITE_PLUS");
+        UUID branch = UUID.randomUUID();
+        owner.sql("INSERT INTO branch (id, tenant_id, name, line1, city, state_code, pin_code) VALUES (?, ?, 'Main', '1 MG Road', 'Bengaluru', '29', '560001')").param(branch).param(tenant).update();
+        owner.sql("INSERT INTO sales_hourly (tenant_id, branch_id, hour, orders, cancelled, gross_paise, discount_paise, tax_paise) VALUES (?, ?, date_trunc('hour', now()) - interval '1 day', 7, 1, 70000, 0, 3500)")
+                .param(tenant).param(branch).update();
+        Caller admin = superAdmin();
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"));
+        Caller.Reply r = admin.get("/admin/analytics").ok().is("$.data.to", today.toString()).is("$.data.from", today.minusDays(29).toString()).is("$.data.days.length()", 30);
+        assertThat((Integer) r.read("$.data.orders")).isGreaterThanOrEqualTo(7);
+        assertThat((Integer) r.read("$.data.orderingRestaurants")).isGreaterThanOrEqualTo(1);
+        assertThat(r.body()).doesNotContain("Spice House").doesNotContain(tenant.toString());
+        admin.get("/admin/analytics?from=" + today.minusDays(400) + "&to=" + today).refused(422, "VALIDATION_FAILED");
+        admin.get("/admin/analytics?to=" + today.plusDays(1)).refused(422, "VALIDATION_FAILED");
     }
 
     @Test

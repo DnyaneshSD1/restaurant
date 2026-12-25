@@ -3,7 +3,7 @@ on:
   push: { branches: [master] }
   pull_request:
 permissions: { contents: read }
-env: { OWNER_PASSWORD: owner, APP_PASSWORD: app, RELAY_PASSWORD: relay, ADMIN_PASSWORD: admin } # throwaway test servers only
+env: { OWNER_PASSWORD: owner, APP_PASSWORD: app, RELAY_PASSWORD: relay, ADMIN_PASSWORD: admin, FORECAST_PASSWORD: forecast } # throwaway test servers only
 jobs:
   database-and-contract:
     runs-on: ubuntu-latest
@@ -22,8 +22,11 @@ jobs:
       - run: sh db/migrate-local.sh
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: pip install pyyaml
+      - run: pip install pyyaml -r tools/forecast/requirements.txt -r tools/forecast/requirements-test.txt
       - run: python3 tools/generate_docs.py --check
+      - name: Forecast job tests, including one against the database
+        run: python3 -m pytest -q tools/forecast
+        env: { FORECAST_DB_TEST: "1" }
       - run: npx -y @redocly/cli@2 lint api/openapi.yaml
       - run: cp .env.example .env && docker compose --profile app config -q
   backend:

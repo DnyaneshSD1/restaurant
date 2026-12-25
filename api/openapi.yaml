@@ -7433,14 +7433,30 @@ paths:
       operationId: getDashboard
       tags:
       - Reports
-      summary: Today at a glance. Low stock needs the Pro plan
+      summary: Live figures for a day or up to 31 days
       x-phase: 4
       x-access: report.basic
       x-feature: dashboard.basic
+      description: Low stock needs stock alerts (Pro); branches and staff need Elite. Phase 9 added the dates, comparison,
+        trend, payments, branches and staff.
       security:
       - bearer: []
       - cookie: []
       parameters:
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+        description: Defaults to today, or the last 28 days for insights
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+        description: Defaults to today
       - $ref: '#/components/parameters/BranchId'
       responses:
         '200':
@@ -7475,12 +7491,16 @@ paths:
           $ref: '#/components/responses/E402'
         '403':
           $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '422':
+          $ref: '#/components/responses/E422'
   /reports/sales:
     get:
       operationId: getSales
       tags:
       - Reports
-      summary: Sales over time
+      summary: Sales over time, up to 366 days
       x-phase: 9
       x-access: report.revenue
       x-feature: analytics.sales
@@ -7501,6 +7521,18 @@ paths:
           type: string
           format: date
       - $ref: '#/components/parameters/BranchId'
+      - name: by
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - HOUR
+          - DAY
+          - WEEK
+          - MONTH
+          default: DAY
+        description: HOUR only for up to two days
       responses:
         '200':
           description: Success
@@ -7534,12 +7566,16 @@ paths:
           $ref: '#/components/responses/E402'
         '403':
           $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '422':
+          $ref: '#/components/responses/E422'
   /reports/items:
     get:
       operationId: getItemSales
       tags:
       - Reports
-      summary: Sales by item
+      summary: 'Dishes: plates, revenue and change, up to 366 days'
       x-phase: 9
       x-access: report.revenue
       x-feature: analytics.sales
@@ -7579,9 +7615,7 @@ paths:
                   message:
                     type: string
                   data:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/ItemSales'
+                    $ref: '#/components/schemas/ItemsReport'
                   timestamp:
                     type: string
                     format: date-time
@@ -7595,12 +7629,16 @@ paths:
           $ref: '#/components/responses/E402'
         '403':
           $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '422':
+          $ref: '#/components/responses/E422'
   /reports/branches:
     get:
       operationId: getBranchSales
       tags:
       - Reports
-      summary: Sales by branch
+      summary: Branches compared, up to 366 days
       x-phase: 9
       x-access: report.revenue
       x-feature: analytics.branch
@@ -7620,7 +7658,6 @@ paths:
         schema:
           type: string
           format: date
-      - $ref: '#/components/parameters/BranchId'
       responses:
         '200':
           description: Success
@@ -7640,9 +7677,7 @@ paths:
                   message:
                     type: string
                   data:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/BranchSales'
+                    $ref: '#/components/schemas/BranchesReport'
                   timestamp:
                     type: string
                     format: date-time
@@ -7656,12 +7691,16 @@ paths:
           $ref: '#/components/responses/E402'
         '403':
           $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '422':
+          $ref: '#/components/responses/E422'
   /reports/staff:
     get:
       operationId: getStaffSales
       tags:
       - Reports
-      summary: Employee performance
+      summary: Staff activity, up to 93 days
       x-phase: 9
       x-access: report.revenue
       x-feature: analytics.staff
@@ -7701,9 +7740,7 @@ paths:
                   message:
                     type: string
                   data:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/StaffSales'
+                    $ref: '#/components/schemas/StaffReport'
                   timestamp:
                     type: string
                     format: date-time
@@ -7717,18 +7754,31 @@ paths:
           $ref: '#/components/responses/E402'
         '403':
           $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '422':
+          $ref: '#/components/responses/E422'
   /insights/forecasts:
     get:
       operationId: getForecasts
       tags:
       - AI
-      summary: Forecasts that beat the baseline
+      summary: Dish forecasts that beat 'same day last week'
       x-phase: 9
-      x-access: ai.ask
+      x-access: report.revenue
       x-feature: ai.forecast
       security:
       - bearer: []
       - cookie: []
+      parameters:
+      - name: day
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+        description: Today to a week ahead; defaults to tomorrow
+      - $ref: '#/components/parameters/BranchId'
       responses:
         '200':
           description: Success
@@ -7748,9 +7798,7 @@ paths:
                   message:
                     type: string
                   data:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Forecast'
+                    $ref: '#/components/schemas/Forecasts'
                   timestamp:
                     type: string
                     format: date-time
@@ -7764,18 +7812,33 @@ paths:
           $ref: '#/components/responses/E402'
         '403':
           $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '422':
+          $ref: '#/components/responses/E422'
   /insights/recommendations:
     get:
-      operationId: getRecommendations
+      operationId: listRecommendations
       tags:
       - AI
-      summary: Recommendations with evidence
+      summary: Suggestions from fixed rules over the last four weeks
       x-phase: 9
-      x-access: ai.ask
+      x-access: report.revenue
       x-feature: ai.recommendations
       security:
       - bearer: []
       - cookie: []
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - OPEN
+          - DISMISSED
+          - APPLIED
+          default: OPEN
       responses:
         '200':
           description: Success
@@ -7811,15 +7874,61 @@ paths:
           $ref: '#/components/responses/E402'
         '403':
           $ref: '#/components/responses/E403'
+        '422':
+          $ref: '#/components/responses/E422'
   /assistant/questions:
+    get:
+      operationId: listAssistantQuestions
+      tags:
+      - AI
+      summary: The set questions, and whether typed questions are possible
+      x-phase: 9
+      x-access: ai.ask
+      x-feature: ai.assistant
+      security:
+      - bearer: []
+      - cookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/AssistantCatalog'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
     post:
       operationId: askAssistant
       tags:
       - AI
-      summary: Ask about this restaurant’s data
+      summary: Ask about this restaurant's data
       x-phase: 9
       x-access: ai.ask
       x-feature: ai.assistant
+      description: Set questions are answered by the platform from the restaurant's own figures. A typed question
+        needs an AI model (503 until one is connected) and counts against the monthly allowance (402 when used up).
       security:
       - bearer: []
       - cookie: []
@@ -7862,10 +7971,10 @@ paths:
           $ref: '#/components/responses/E402'
         '403':
           $ref: '#/components/responses/E403'
-        '409':
-          $ref: '#/components/responses/E409'
         '422':
           $ref: '#/components/responses/E422'
+        '503':
+          $ref: '#/components/responses/E503'
   /audit-log:
     get:
       operationId: listAudit
@@ -11484,6 +11593,706 @@ paths:
       - cookie: []
       x-access: platform
       x-phase: 8
+  /reports/sales/export:
+    get:
+      operationId: exportSales
+      tags:
+      - Reports
+      summary: Sales over time as CSV
+      x-phase: 9
+      x-access: report.revenue
+      x-feature: analytics.sales
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      - $ref: '#/components/parameters/BranchId'
+      - name: by
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - HOUR
+          - DAY
+          - WEEK
+          - MONTH
+          default: DAY
+        description: HOUR only for up to two days
+      responses:
+        '200':
+          description: File
+          content:
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '422':
+          $ref: '#/components/responses/E422'
+  /reports/items/export:
+    get:
+      operationId: exportItemSales
+      tags:
+      - Reports
+      summary: 'Dishes: plates, revenue and change as CSV'
+      x-phase: 9
+      x-access: report.revenue
+      x-feature: analytics.sales
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      - $ref: '#/components/parameters/BranchId'
+      responses:
+        '200':
+          description: File
+          content:
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '422':
+          $ref: '#/components/responses/E422'
+  /reports/peaks:
+    get:
+      operationId: getPeaks
+      tags:
+      - Reports
+      summary: Busy days and hours, up to 366 days
+      x-phase: 9
+      x-access: report.revenue
+      x-feature: analytics.sales
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      - $ref: '#/components/parameters/BranchId'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/PeaksReport'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '422':
+          $ref: '#/components/responses/E422'
+  /reports/peaks/export:
+    get:
+      operationId: exportPeaks
+      tags:
+      - Reports
+      summary: Busy days and hours as CSV
+      x-phase: 9
+      x-access: report.revenue
+      x-feature: analytics.sales
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      - $ref: '#/components/parameters/BranchId'
+      responses:
+        '200':
+          description: File
+          content:
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '422':
+          $ref: '#/components/responses/E422'
+  /reports/branches/export:
+    get:
+      operationId: exportBranchSales
+      tags:
+      - Reports
+      summary: Branches compared as CSV
+      x-phase: 9
+      x-access: report.revenue
+      x-feature: analytics.branch
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: File
+          content:
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '422':
+          $ref: '#/components/responses/E422'
+  /reports/staff/export:
+    get:
+      operationId: exportStaffSales
+      tags:
+      - Reports
+      summary: Staff activity as CSV
+      x-phase: 9
+      x-access: report.revenue
+      x-feature: analytics.staff
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      - $ref: '#/components/parameters/BranchId'
+      responses:
+        '200':
+          description: File
+          content:
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '422':
+          $ref: '#/components/responses/E422'
+  /insights/purchase-plan:
+    get:
+      operationId: getPurchasePlan
+      tags:
+      - AI
+      summary: Ingredients to have for a day, from the forecasts
+      x-phase: 9
+      x-access: report.revenue
+      x-feature: ai.forecast
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - name: day
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+        description: Today to a week ahead; defaults to tomorrow
+      - name: branchId
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/PurchasePlan'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '422':
+          $ref: '#/components/responses/E422'
+  /insights/profitability:
+    get:
+      operationId: getProfitability
+      tags:
+      - AI
+      summary: Margin after ingredients per dish
+      x-phase: 9
+      x-access: report.revenue
+      x-feature: ai.profitability
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+        description: Defaults to today, or the last 28 days for insights
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+        description: Defaults to today
+      - $ref: '#/components/parameters/BranchId'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/Profitability'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '422':
+          $ref: '#/components/responses/E422'
+  /insights/customers:
+    get:
+      operationId: getCustomerPatterns
+      tags:
+      - AI
+      summary: Ordering patterns, in totals
+      x-phase: 9
+      x-access: report.revenue
+      x-feature: ai.customers
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+        description: Defaults to today, or the last 28 days for insights
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+        description: Defaults to today
+      - $ref: '#/components/parameters/BranchId'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/CustomerPatterns'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '422':
+          $ref: '#/components/responses/E422'
+  /insights/recommendations/refresh:
+    post:
+      operationId: refreshRecommendations
+      tags:
+      - AI
+      summary: Work the suggestions out again now (at most every five minutes)
+      x-phase: 9
+      x-access: report.revenue
+      x-feature: ai.recommendations
+      security:
+      - bearer: []
+      - cookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Recommendation'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+  /insights/recommendations/{id}/dismiss:
+    post:
+      operationId: dismissRecommendation
+      tags:
+      - AI
+      summary: Dismiss a suggestion for 30 days
+      x-phase: 9
+      x-access: report.revenue
+      x-feature: ai.recommendations
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/Recommendation'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+  /insights/recommendations/{id}/apply:
+    post:
+      operationId: applyRecommendation
+      tags:
+      - AI
+      summary: Mark a suggestion as done
+      x-phase: 9
+      x-access: report.revenue
+      x-feature: ai.recommendations
+      security:
+      - bearer: []
+      - cookie: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/Recommendation'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '401':
+          $ref: '#/components/responses/E401'
+        '402':
+          $ref: '#/components/responses/E402'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+  /admin/analytics:
+    get:
+      operationId: adminAnalytics
+      summary: 'Platform totals: restaurants, orders, sales, plans and AI use'
+      tags:
+      - Super Admin
+      parameters:
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - timestamp
+                - correlationId
+                - data
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/PlatformAnalytics'
+                  timestamp:
+                    type: string
+                    format: date-time
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+      security:
+      - bearer: []
+      - cookie: []
+      x-access: platform
+      x-phase: 9
 components:
   securitySchemes:
     bearer:
@@ -11666,49 +12475,6 @@ components:
           type: number
         longitude:
           type: number
-    Answer:
-      type: object
-      required:
-      - conversationId
-      - text
-      - sources
-      - questionsLeft
-      properties:
-        conversationId:
-          type: string
-          format: uuid
-        text:
-          type: string
-        sources:
-          type: array
-          items:
-            $ref: '#/components/schemas/AnswerSource'
-        questionsLeft:
-          type: integer
-    AnswerSource:
-      type: object
-      required:
-      - tool
-      - arguments
-      - rows
-      properties:
-        tool:
-          type: string
-        arguments:
-          type: object
-          additionalProperties: true
-        rows:
-          type: integer
-    AskInput:
-      type: object
-      required:
-      - question
-      properties:
-        conversationId:
-          type: string
-          format: uuid
-        question:
-          type: string
     AuditEntry:
       type: object
       required:
@@ -11985,23 +12751,6 @@ components:
         menuItemId:
           type: string
           format: uuid
-    BranchSales:
-      type: object
-      required:
-      - branchId
-      - name
-      - orders
-      - revenue
-      properties:
-        branchId:
-          type: string
-          format: uuid
-        name:
-          type: string
-        orders:
-          type: integer
-        revenue:
-          $ref: '#/components/schemas/Paise'
     Category:
       type: object
       required:
@@ -12159,37 +12908,6 @@ components:
         recordedAt:
           type: string
           format: date-time
-    Dashboard:
-      type: object
-      required:
-      - revenueToday
-      - orders
-      - pending
-      - completed
-      - cancelled
-      - averageOrder
-      - bestSellers
-      properties:
-        revenueToday:
-          $ref: '#/components/schemas/Paise'
-        orders:
-          type: integer
-        pending:
-          type: integer
-        completed:
-          type: integer
-        cancelled:
-          type: integer
-        averageOrder:
-          $ref: '#/components/schemas/Paise'
-        bestSellers:
-          type: array
-          items:
-            $ref: '#/components/schemas/ItemSales'
-        lowStock:
-          type: array
-          items:
-            $ref: '#/components/schemas/Stock'
     Decision:
       type: object
       required:
@@ -12554,33 +13272,6 @@ components:
           type: string
         message:
           type: string
-    Forecast:
-      type: object
-      required:
-      - menuItemId
-      - name
-      - forDay
-      - expected
-      - low
-      - high
-      - error
-      properties:
-        menuItemId:
-          type: string
-          format: uuid
-        name:
-          type: string
-        forDay:
-          type: string
-          format: date
-        expected:
-          type: number
-        low:
-          type: number
-        high:
-          type: number
-        error:
-          type: number
     GatewayAccount:
       type: object
       required:
@@ -12754,23 +13445,6 @@ components:
         name:
           type: string
           readOnly: true
-    ItemSales:
-      type: object
-      required:
-      - menuItemId
-      - name
-      - quantity
-      - revenue
-      properties:
-        menuItemId:
-          type: string
-          format: uuid
-        name:
-          type: string
-        quantity:
-          type: integer
-        revenue:
-          $ref: '#/components/schemas/Paise'
     ItemSchedule:
       type: object
       required:
@@ -14239,26 +14913,6 @@ components:
         name:
           type: string
           readOnly: true
-    Recommendation:
-      type: object
-      required:
-      - id
-      - kind
-      - headline
-      - evidence
-      properties:
-        id:
-          type: string
-          format: uuid
-        kind:
-          type: string
-        headline:
-          type: string
-        evidence:
-          type: object
-          additionalProperties: true
-        confidence:
-          type: number
     RefreshRequest:
       type: object
       description: Browsers send an empty body; the token is in the cookie.
@@ -14467,38 +15121,6 @@ components:
             type: string
         standard:
           type: boolean
-    SalesPoint:
-      type: object
-      required:
-      - at
-      - orders
-      - gross
-      - discount
-      - tax
-      properties:
-        at:
-          type: string
-          format: date-time
-        orders:
-          type: integer
-        gross:
-          $ref: '#/components/schemas/Paise'
-        discount:
-          $ref: '#/components/schemas/Paise'
-        tax:
-          $ref: '#/components/schemas/Paise'
-    SalesReport:
-      type: object
-      required:
-      - points
-      - total
-      properties:
-        points:
-          type: array
-          items:
-            $ref: '#/components/schemas/SalesPoint'
-        total:
-          $ref: '#/components/schemas/Paise'
     SavedAddress:
       type: object
       required:
@@ -14689,22 +15311,6 @@ components:
         csrfToken:
           type: string
           description: Browsers send this back in X-CSRF-Token.
-    StaffSales:
-      type: object
-      required:
-      - membershipId
-      - name
-      - orders
-      properties:
-        membershipId:
-          type: string
-          format: uuid
-        name:
-          type: string
-        orders:
-          type: integer
-        averageReadyToServeSeconds:
-          type: integer
     StaffSignIn:
       type: object
       required:
@@ -16083,3 +16689,1019 @@ components:
               connectedAt:
                 type: string
                 format: date-time
+    ItemSales:
+      type: object
+      required:
+      - menuItemId
+      - name
+      - quantity
+      - revenue
+      properties:
+        menuItemId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        quantity:
+          type: integer
+        revenue:
+          $ref: '#/components/schemas/Paise'
+    DashboardCompare:
+      type: object
+      required:
+      - from
+      - to
+      - sales
+      - orders
+      - averageOrder
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        sales:
+          $ref: '#/components/schemas/Paise'
+        orders:
+          type: integer
+        averageOrder:
+          $ref: '#/components/schemas/Paise'
+      description: The same number of days just before
+    TrendPoint:
+      type: object
+      required:
+      - at
+      - orders
+      - sales
+      properties:
+        at:
+          type: string
+          format: date-time
+        orders:
+          type: integer
+        sales:
+          $ref: '#/components/schemas/Paise'
+    PaymentLine:
+      type: object
+      required:
+      - method
+      - payments
+      - amount
+      - refunded
+      properties:
+        method:
+          type: string
+        payments:
+          type: integer
+        amount:
+          $ref: '#/components/schemas/Paise'
+        refunded:
+          $ref: '#/components/schemas/Paise'
+    LowStock:
+      type: object
+      required:
+      - ingredientId
+      - name
+      - unit
+      - quantity
+      - branchId
+      - branch
+      properties:
+        ingredientId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        unit:
+          type: string
+        quantity:
+          type: number
+        reorderLevel:
+          type:
+          - number
+          - 'null'
+        branchId:
+          type: string
+          format: uuid
+        branch:
+          type: string
+    BranchLine:
+      type: object
+      required:
+      - branchId
+      - name
+      - orders
+      - cancelled
+      - sales
+      - averageOrder
+      - previousSales
+      properties:
+        branchId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        orders:
+          type: integer
+        cancelled:
+          type: integer
+        sales:
+          $ref: '#/components/schemas/Paise'
+        averageOrder:
+          $ref: '#/components/schemas/Paise'
+        previousSales:
+          $ref: '#/components/schemas/Paise'
+    StaffLine:
+      type: object
+      required:
+      - membershipId
+      - name
+      - ordersTaken
+      - paymentsTaken
+      - amountTaken
+      - minutesWorked
+      properties:
+        membershipId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        ordersTaken:
+          type: integer
+        paymentsTaken:
+          type: integer
+        amountTaken:
+          $ref: '#/components/schemas/Paise'
+        minutesWorked:
+          type: integer
+    Dashboard:
+      type: object
+      required:
+      - from
+      - to
+      - sales
+      - netSales
+      - paid
+      - bills
+      - orders
+      - pending
+      - completed
+      - cancelled
+      - averageOrder
+      - previous
+      - trendBy
+      - trend
+      - bestSellers
+      - payments
+      - locked
+      - generatedAt
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        branchId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        sales:
+          $ref: '#/components/schemas/Paise'
+          description: What customers were charged on orders that still stand, GST and delivery included
+        netSales:
+          $ref: '#/components/schemas/Paise'
+          description: Items less discounts, before GST and delivery
+        paid:
+          $ref: '#/components/schemas/Paise'
+          description: Bills settled in the period, after bill discounts, however they were paid
+        bills:
+          type: integer
+          description: How many bills were settled
+        orders:
+          type: integer
+          description: Every order placed, cancelled ones included
+        pending:
+          type: integer
+        completed:
+          type: integer
+        cancelled:
+          type: integer
+        averageOrder:
+          $ref: '#/components/schemas/Paise'
+        previous:
+          $ref: '#/components/schemas/DashboardCompare'
+        trendBy:
+          type: string
+          enum:
+          - HOUR
+          - DAY
+        trend:
+          type: array
+          items:
+            $ref: '#/components/schemas/TrendPoint'
+        bestSellers:
+          type: array
+          items:
+            $ref: '#/components/schemas/ItemSales'
+        payments:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaymentLine'
+        lowStock:
+          type:
+          - array
+          - 'null'
+          items:
+            $ref: '#/components/schemas/LowStock'
+          description: Null when the plan has no stock alerts
+        branches:
+          type:
+          - array
+          - 'null'
+          items:
+            $ref: '#/components/schemas/BranchLine'
+          description: Null without branch analytics
+        staff:
+          type:
+          - array
+          - 'null'
+          items:
+            $ref: '#/components/schemas/StaffLine'
+          description: Null without staff analytics
+        locked:
+          type: array
+          items:
+            type: string
+          description: Feature codes of widgets the plan leaves out
+        generatedAt:
+          type: string
+          format: date-time
+      description: Live figures for up to 31 days. Widgets the plan leaves out are null and named in locked.
+    SalesPoint:
+      type: object
+      required:
+      - orders
+      - cancelled
+      - appOrders
+      - gross
+      - discount
+      - tax
+      - delivery
+      - net
+      - sales
+      properties:
+        at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        orders:
+          type: integer
+        cancelled:
+          type: integer
+        appOrders:
+          type: integer
+        gross:
+          $ref: '#/components/schemas/Paise'
+        discount:
+          $ref: '#/components/schemas/Paise'
+        tax:
+          $ref: '#/components/schemas/Paise'
+        delivery:
+          $ref: '#/components/schemas/Paise'
+        net:
+          $ref: '#/components/schemas/Paise'
+        sales:
+          $ref: '#/components/schemas/Paise'
+    SalesReport:
+      type: object
+      required:
+      - from
+      - to
+      - by
+      - points
+      - total
+      - previousTotal
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        by:
+          type: string
+        points:
+          type: array
+          items:
+            $ref: '#/components/schemas/SalesPoint'
+        total:
+          $ref: '#/components/schemas/SalesPoint'
+        previousTotal:
+          $ref: '#/components/schemas/SalesPoint'
+        asOf:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      description: From the summary tables, which trail live orders by about a minute (asOf)
+    ItemLine:
+      type: object
+      required:
+      - menuItemId
+      - name
+      - quantity
+      - orders
+      - revenue
+      - share
+      - previousQuantity
+      properties:
+        menuItemId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        category:
+          type:
+          - string
+          - 'null'
+        quantity:
+          type: integer
+        orders:
+          type: integer
+        revenue:
+          $ref: '#/components/schemas/Paise'
+          description: Before order discounts
+        share:
+          type: number
+        previousQuantity:
+          type: integer
+        change:
+          type:
+          - number
+          - 'null'
+    ItemsReport:
+      type: object
+      required:
+      - from
+      - to
+      - items
+      - revenue
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ItemLine'
+        revenue:
+          $ref: '#/components/schemas/Paise'
+        asOf:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    BranchesReport:
+      type: object
+      required:
+      - from
+      - to
+      - branches
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        branches:
+          type: array
+          items:
+            $ref: '#/components/schemas/BranchLine'
+        asOf:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    StaffReport:
+      type: object
+      required:
+      - from
+      - to
+      - staff
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        staff:
+          type: array
+          items:
+            $ref: '#/components/schemas/StaffLine'
+    PeakCell:
+      type: object
+      required:
+      - weekday
+      - hour
+      - orders
+      - sales
+      properties:
+        weekday:
+          type: integer
+          minimum: 1
+          maximum: 7
+          description: 1 is Monday
+        hour:
+          type: integer
+          minimum: 0
+          maximum: 23
+        orders:
+          type: number
+        sales:
+          $ref: '#/components/schemas/Paise'
+    PeakDay:
+      type: object
+      required:
+      - weekday
+      - days
+      - orders
+      - sales
+      properties:
+        weekday:
+          type: integer
+          minimum: 1
+          maximum: 7
+        days:
+          type: integer
+        orders:
+          type: number
+        sales:
+          $ref: '#/components/schemas/Paise'
+    PeaksReport:
+      type: object
+      required:
+      - from
+      - to
+      - cells
+      - weekdays
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        cells:
+          type: array
+          items:
+            $ref: '#/components/schemas/PeakCell'
+        weekdays:
+          type: array
+          items:
+            $ref: '#/components/schemas/PeakDay'
+        asOf:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      description: Averages per open day
+    ForecastRun:
+      type: object
+      required:
+      - startedAt
+      - outcome
+      properties:
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        outcome:
+          type:
+          - string
+          - 'null'
+    Forecast:
+      type: object
+      required:
+      - branchId
+      - branch
+      - menuItemId
+      - name
+      - expected
+      - low
+      - high
+      - modelError
+      - baselineError
+      - confidence
+      - explanation
+      - historyDays
+      - madeOn
+      properties:
+        branchId:
+          type: string
+          format: uuid
+        branch:
+          type: string
+        menuItemId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        expected:
+          type: number
+        low:
+          type: number
+        high:
+          type: number
+        modelError:
+          type: number
+          description: Average plates off per day in testing
+        baselineError:
+          type: number
+          description: The same for 'same day last week'
+        confidence:
+          type: string
+          enum:
+          - HIGH
+          - MEDIUM
+          - LOW
+        explanation:
+          type: string
+        historyDays:
+          type: integer
+        madeOn:
+          type: string
+          format: date
+    Forecasts:
+      type: object
+      required:
+      - day
+      - items
+      - held
+      properties:
+        day:
+          type: string
+          format: date
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Forecast'
+        held:
+          type: integer
+          description: Dishes whose forecast did no better than 'same day last week', so it is not shown
+        lastRun:
+          oneOf:
+          - $ref: '#/components/schemas/ForecastRun'
+          - type: 'null'
+    PlanLine:
+      type: object
+      required:
+      - ingredientId
+      - name
+      - unit
+      - expectedUse
+      - highUse
+      - onHand
+      - buy
+      properties:
+        ingredientId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        unit:
+          type: string
+        expectedUse:
+          type: number
+        highUse:
+          type: number
+        onHand:
+          type: number
+        buy:
+          type: number
+    PurchasePlan:
+      type: object
+      required:
+      - day
+      - branchId
+      - branch
+      - ingredients
+      - dishesCovered
+      - uncovered
+      - basis
+      properties:
+        day:
+          type: string
+          format: date
+        branchId:
+          type: string
+          format: uuid
+        branch:
+          type: string
+        ingredients:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanLine'
+        dishesCovered:
+          type: integer
+        uncovered:
+          type: array
+          items:
+            type: string
+        basis:
+          type: string
+    ProfitLine:
+      type: object
+      required:
+      - menuItemId
+      - name
+      - quantity
+      - revenue
+      - averagePrice
+      - costedShare
+      properties:
+        menuItemId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        quantity:
+          type: integer
+        revenue:
+          $ref: '#/components/schemas/Paise'
+        averagePrice:
+          $ref: '#/components/schemas/Paise'
+        costPerPlate:
+          oneOf:
+          - $ref: '#/components/schemas/Paise'
+          - type: 'null'
+        marginPerPlate:
+          oneOf:
+          - $ref: '#/components/schemas/Paise'
+          - type: 'null'
+        marginPercent:
+          type:
+          - number
+          - 'null'
+        contribution:
+          oneOf:
+          - $ref: '#/components/schemas/Paise'
+          - type: 'null'
+        costedShare:
+          type: number
+          description: Percent of plates with a known cost
+    Profitability:
+      type: object
+      required:
+      - from
+      - to
+      - items
+      - revenue
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProfitLine'
+        revenue:
+          $ref: '#/components/schemas/Paise'
+        cost:
+          oneOf:
+          - $ref: '#/components/schemas/Paise'
+          - type: 'null'
+        marginPercent:
+          type:
+          - number
+          - 'null'
+    Split:
+      type: object
+      required:
+      - key
+      - orders
+      - sales
+      properties:
+        key:
+          type: string
+        orders:
+          type: integer
+        sales:
+          $ref: '#/components/schemas/Paise'
+    CustomerPatterns:
+      type: object
+      required:
+      - from
+      - to
+      - customers
+      - newCustomers
+      - returning
+      - repeatShare
+      - ordersPerCustomer
+      - guestOrders
+      - bySource
+      - byFulfilment
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        customers:
+          type: integer
+        newCustomers:
+          type: integer
+        returning:
+          type: integer
+        repeatShare:
+          type: number
+        ordersPerCustomer:
+          type: number
+        daysBetweenOrders:
+          type:
+          - number
+          - 'null'
+        guestOrders:
+          type: integer
+        bySource:
+          type: array
+          items:
+            $ref: '#/components/schemas/Split'
+        byFulfilment:
+          type: array
+          items:
+            $ref: '#/components/schemas/Split'
+      description: Totals only; no customer is named
+    Recommendation:
+      type: object
+      required:
+      - id
+      - kind
+      - headline
+      - evidence
+      - createdAt
+      - refreshedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+          - PRICE_UP
+          - SLOW_ITEM
+          - PROMOTE
+          - COMBO
+          - REDUCE_PURCHASE
+          - WASTAGE
+          - STAFFING
+          - RESTOCK
+        branchId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        headline:
+          type: string
+        evidence:
+          type: object
+          additionalProperties: true
+          description: 'The figures the suggestion rests on, and basis: the rule in words'
+        confidence:
+          type:
+          - number
+          - 'null'
+        level:
+          type:
+          - string
+          - 'null'
+          enum:
+          - HIGH
+          - MEDIUM
+          - LOW
+        createdAt:
+          type: string
+          format: date-time
+        refreshedAt:
+          type: string
+          format: date-time
+        dismissedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        appliedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    Question:
+      type: object
+      required:
+      - id
+      - text
+      - feature
+      properties:
+        id:
+          type: string
+        text:
+          type: string
+        feature:
+          type: string
+    AssistantCatalog:
+      type: object
+      required:
+      - questions
+      - modelConnected
+      properties:
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Question'
+        modelConnected:
+          type: boolean
+          description: False until an AI provider is set up; only set questions are answered until then
+        questionsLeft:
+          type:
+          - integer
+          - 'null'
+    AskInput:
+      type: object
+      required: []
+      properties:
+        conversationId:
+          type: string
+          format: uuid
+        questionId:
+          type: string
+          description: One of the set questions
+        question:
+          type: string
+          maxLength: 500
+          description: Typed question; needs an AI model
+        branchId:
+          type: string
+          format: uuid
+      description: Give questionId, or question when an AI model is connected
+    AnswerSource:
+      type: object
+      required:
+      - tool
+      - arguments
+      - rows
+      properties:
+        tool:
+          type: string
+        arguments:
+          type: object
+          additionalProperties: true
+        rows:
+          type: integer
+    Answer:
+      type: object
+      required:
+      - conversationId
+      - text
+      - sources
+      - rows
+      - answeredBy
+      properties:
+        conversationId:
+          type: string
+          format: uuid
+        questionId:
+          type:
+          - string
+          - 'null'
+        text:
+          type: string
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnswerSource'
+        rows:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        questionsLeft:
+          type:
+          - integer
+          - 'null'
+        answeredBy:
+          type: string
+          description: platform for set questions, else the model's name
+    PlatformAnalytics:
+      type: object
+      required:
+      - from
+      - to
+      - restaurants
+      - activeRestaurants
+      - orderingRestaurants
+      - orders
+      - sales
+      - averageOrder
+      - days
+      - plans
+      - setQuestions
+      - modelQuestions
+      - openRecommendations
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        restaurants:
+          type: integer
+        activeRestaurants:
+          type: integer
+        orderingRestaurants:
+          type: integer
+        orders:
+          type: integer
+        sales:
+          $ref: '#/components/schemas/Paise'
+        averageOrder:
+          $ref: '#/components/schemas/Paise'
+        days:
+          type: array
+          items:
+            type: object
+            required:
+            - day
+            - orders
+            - sales
+            properties:
+              day:
+                type: string
+                format: date
+              orders:
+                type: integer
+              sales:
+                $ref: '#/components/schemas/Paise'
+        plans:
+          type: array
+          items:
+            type: object
+            required:
+            - plan
+            - restaurants
+            properties:
+              plan:
+                type: string
+              restaurants:
+                type: integer
+        setQuestions:
+          type: integer
+        modelQuestions:
+          type: integer
+        openRecommendations:
+          type: integer
+        lastForecastRun:
+          oneOf:
+          - type: object
+            required:
+            - startedAt
+            properties:
+              startedAt:
+                type: string
+                format: date-time
+              finishedAt:
+                type:
+                - string
+                - 'null'
+                format: date-time
+              outcome:
+                type:
+                - string
+                - 'null'
+              restaurants:
+                type: integer
+              shown:
+                type: integer
+          - type: 'null'
+        summariesAsOf:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      description: Totals across restaurants only

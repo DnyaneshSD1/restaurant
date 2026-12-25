@@ -257,17 +257,6 @@ class BillTest extends ShopTest {
     }
 
     @Test
-    void theDashboardCountsTodaysBillsAndBestSellers() {
-        settle(cashier, bill(cashier, served(2, 1)).ok()).ok();
-        String cancelled = order(waiter, dineIn(table, naan, 1)).ok().text("$.data.id");
-        move(waiter, cancelled, "CANCELLED", "Mistake", 1).ok();
-        order(waiter, dineIn(table, naan, 3)).ok();
-        boss.get("/dashboard").ok().is("$.data.revenueToday", 42100).is("$.data.orders", 3).is("$.data.completed", 1).is("$.data.cancelled", 1).is("$.data.pending", 1)
-                .is("$.data.averageOrder", 42100).is("$.data.bestSellers[0].name", "Naan").is("$.data.bestSellers[0].quantity", 4).is("$.data.bestSellers[1].name", "Dal");
-        waiter.get("/dashboard").refused(403, "FORBIDDEN");
-    }
-
-    @Test
     void afterExpiryOpenTablesCanStillBeBilledAndPaid() {
         String order = served(1, 0);
         owner.sql("UPDATE subscription SET status = 'EXPIRED' WHERE tenant_id = ?").param(tenant).update();

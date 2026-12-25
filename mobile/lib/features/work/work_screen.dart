@@ -13,6 +13,7 @@ import 'notices.dart';
 import 'order_list.dart';
 import 'stock_screen.dart';
 import 'take_order_screen.dart';
+import 'today_screen.dart';
 
 /// What this person may do here, and where. The server checks every action again.
 class Job {
@@ -138,6 +139,8 @@ class _WorkState extends State<_Work> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final tabs = [
+      if (_job.can('report.basic') && _job.includes('dashboard.basic'))
+        (icon: Icons.insights_outlined, label: 'Today', body: TodayScreen(key: ValueKey('today-${_branch.id}'), job: _job, branchId: _branch.id)),
       if (_job.can('delivery.perform') && !_job.can('table.view')) (icon: Icons.delivery_dining_outlined, label: 'Deliveries', body: DeliveriesScreen(job: _job)),
       if (_job.can('table.view')) (icon: Icons.table_restaurant_outlined, label: 'Tables', body: _tables()),
       if (_job.can('kitchen.view')) (icon: Icons.soup_kitchen_outlined, label: 'Kitchen', body: KitchenScreen(key: ValueKey('kitchen-${_branch.id}'), job: _job, branchId: _branch.id)),
@@ -183,7 +186,7 @@ class _WorkState extends State<_Work> with WidgetsBindingObserver {
                 onDestinationSelected: (i) => setState(() => _tab = i),
                 destinations: [for (final t in tabs) NavigationDestination(icon: Icon(t.icon), label: t.label)],
               ),
-        floatingActionButton: _job.can('order.create') && tabs.isNotEmpty && !{'Menu', 'Kitchen', 'Stock', 'Deliveries', 'Bills'}.contains(tabs[_tab].label)
+        floatingActionButton: _job.can('order.create') && tabs.isNotEmpty && !{'Today', 'Menu', 'Kitchen', 'Stock', 'Deliveries', 'Bills'}.contains(tabs[_tab].label)
             ? FloatingActionButton.extended(onPressed: () => _takeOrder(null), label: const Text('Takeaway order'), icon: const Icon(Icons.add))
             : null,
       ),

@@ -83,7 +83,7 @@ export async function superAdmin(page: Page, inbox: Inbox) {
   await expect(page.getByRole('heading', { name: 'Platform overview' })).toBeVisible();
 }
 
-export async function fillRegistration(page: Page, name: string, email: string) {
+export async function fillRegistration(page: Page, name: string, email: string, plan = 'PRO') {
   await page.getByLabel('Restaurant name').fill(name);
   await page.getByLabel('Cuisines').fill('Tandoor, South Indian');
   await page.getByLabel('Street address').fill('1 MG Road');
@@ -92,7 +92,7 @@ export async function fillRegistration(page: Page, name: string, email: string) 
   await page.getByLabel('PIN code').fill('560001');
   await page.getByLabel('Full name').fill('Asha Rao');
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Plan', { exact: true }).selectOption('PRO');
+  await page.getByLabel('Plan', { exact: true }).selectOption(plan);
 }
 
 /** Automatic accessibility check, and no sideways scrolling. */
@@ -110,12 +110,12 @@ export async function wellMade(page: Page) {
 export const PASSWORD = 'spices from the coast';
 
 /** An owner with a fresh, approved restaurant, signed in to the portal. */
-export async function openRestaurant(page: Page, browser: Browser, inbox: Inbox) {
+export async function openRestaurant(page: Page, browser: Browser, inbox: Inbox, plan = 'PRO') {
   const [email, name] = [newEmail('owner'), newName('Spice House')];
   const office = await (await browser.newContext()).newPage();
   await superAdmin(office, inbox);
   await office.goto('/super-admin/restaurants/new');
-  await fillRegistration(office, name, email);
+  await fillRegistration(office, name, email, plan);
   await office.getByLabel('Mobile number').fill(newPhone());
   await office.getByRole('button', { name: 'Create and invite the owner' }).click();
   await expect(office.getByRole('heading', { name })).toBeVisible();

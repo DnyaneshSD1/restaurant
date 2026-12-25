@@ -21,10 +21,6 @@ public class BillableOrders {
     public record Item(UUID orderItemId, UUID orderId, String orderNumber, UUID tableSessionId, String tableLabel, String fulfilment, String name, int quantity, long unit,
                        int taxBps, boolean gst, String prep) {}
 
-    public record Sales(UUID menuItemId, String name, long quantity, long revenue) {}
-
-    public record Day(long orders, long pending, long completed, long cancelled, List<Sales> bestSellers) {}
-
     private final JdbcClient jdbc;
     private final Orders orders;
 
@@ -127,24 +123,6 @@ public class BillableOrders {
     public void unpaid(Collection<UUID> orderIds) {
         jdbc.sql("UPDATE orders SET payment_status = 'UNPAID', updated_at = now() WHERE tenant_id = current_tenant() AND id = ANY(?::uuid[])")
                 .param(orderIds.stream().map(UUID::toString).toArray(String[]::new)).update();
-    }
-
-    public Day day(Actor actor, UUID branchId, Instant from, Instant to) {
-        String[] mine = actor.branchIds().stream().map(UUID::toString).toArray(String[]::new);
-        String where = " o.tenant_id = current_tenant() AND o.created_at >= :from AND o.created_at < :to AND (:all OR o.branch_id = ANY(:mine::uuid[])) AND (:branch::uuid IS NULL OR o.branch_id = :branch::uuid)";
-        record Counts(long orders, long pending, long completed, long cancelled) {}
-        Counts c = jdbc.sql("""
-                SELECT count(*) AS orders, count(*) FILTER (WHERE o.status NOT IN ('COMPLETED','CANCELLED','REJECTED','REFUNDED','DELIVERED')) AS pending,
-                       count(*) FILTER (WHERE o.status IN ('COMPLETED','DELIVERED')) AS completed, count(*) FILTER (WHERE o.status IN ('CANCELLED','REJECTED')) AS cancelled
-                  FROM orders o WHERE""" + where).param("from", java.sql.Timestamp.from(from)).param("to", java.sql.Timestamp.from(to)).param("all", actor.allBranches())
-                .param("mine", mine).param("branch", branchId).query(Counts.class).single();
-        List<Sales> best = jdbc.sql("""
-                SELECT i.menu_item_id, min(i.name), sum(i.quantity), sum(i.line_paise) FROM order_item i JOIN orders o ON o.tenant_id = i.tenant_id AND o.id = i.order_id
-                 WHERE i.prep <> 'CANCELLED' AND o.status NOT IN ('CANCELLED','REJECTED') AND""" + where + """
-                 GROUP BY i.menu_item_id ORDER BY sum(i.quantity) DESC, min(i.name) LIMIT 5""").param("from", java.sql.Timestamp.from(from)).param("to", java.sql.Timestamp.from(to))
-                .param("all", actor.allBranches()).param("mine", mine).param("branch", branchId)
-                .query((r, n) -> new Sales(r.getObject(1, UUID.class), r.getString(2), r.getLong(3), r.getLong(4))).list();
-        return new Day(c.orders(), c.pending(), c.completed(), c.cancelled(), best);
     }
 
     static ApiException conflict(String message) {
