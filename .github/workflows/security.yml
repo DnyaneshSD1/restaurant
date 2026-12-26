@@ -1,0 +1,89 @@
+name: Security
+# Code, dependency, infrastructure and live-site scans. Findings go to the repository's Security tab; they do not
+# block merging. The blocking security checks are the tests (backend ProductionReadinessTest, tenant isolation,
+# db/tests rules) and npm audit in CI.
+on:
+  push:
+    branches: [master]
+  pull_request:
+  schedule: [{ cron: "30 21 * * 0" }] # Mondays, 03:00 India time
+permissions: { contents: read, security-events: write, actions: read }
+jobs:
+  codeql:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { language: java-kotlin, build-mode: none }
+          - { language: javascript-typescript, build-mode: none }
+          - { language: python, build-mode: none }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v3
+        with: { languages: "${{ matrix.language }}", build-mode: "${{ matrix.build-mode }}", queries: security-extended }
+      - uses: github/codeql-action/analyze@v3
+  dependencies-and-infrastructure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Known vulnerabilities in dependencies (Maven, npm, pub, pip)
+        uses: aquasecurity/trivy-action@0.33.1
+        with: { scan-type: fs, scanners: vuln, severity: "HIGH,CRITICAL", format: sarif, output: dependencies.sarif, exit-code: "0" }
+      - uses: github/codeql-action/upload-sarif@v3
+        with: { sarif_file: dependencies.sarif, category: dependencies }
+      - name: Misconfigurations in Terraform and Dockerfiles
+        uses: aquasecurity/trivy-action@0.33.1
+        with: { scan-type: config, scan-ref: ., severity: "HIGH,CRITICAL", format: sarif, output: infrastructure.sarif, exit-code: "0" }
+      - uses: github/codeql-action/upload-sarif@v3
+        with: { sarif_file: infrastructure.sarif, category: infrastructure }
+  # OWASP ZAP's passive baseline against the real website and API, as CI runs them for the browser tests.
+  live-site:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_PASSWORD: ci-super }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+      kafka:
+        image: apache/kafka:4.0.0
+        ports: ["9092:9092"]
+    env:
+      PGHOST: localhost
+      OWNER_PASSWORD: owner
+      APP_PASSWORD: app
+      RELAY_PASSWORD: relay
+      ADMIN_PASSWORD: admin
+      FORECAST_PASSWORD: forecast
+      JWT_SECRET: scan-only-signing-key-0123456789abcdef
+      DATA_KEY: scan-only-data-key-0123456789abcdefgh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21, cache: maven }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: sh infra/postgres/init-roles.sh
+        env: { PGPASSWORD: ci-super }
+      - run: mvn -B -q package -DskipTests
+        working-directory: backend
+      - name: Start the API, the website and the gateway
+        run: |
+          (cd backend && SPRING_PROFILES_ACTIVE=local PUBLIC_ORIGIN=http://localhost:8000 SMTP_PORT=1025 nohup java -jar target/platform-api.jar > ../api.log 2>&1 &)
+          (cd web && npm ci && npm run build && (PUBLIC_ORIGIN=http://localhost:8000 nohup npm start > ../web.log 2>&1 &) && (nohup node e2e/gateway.mjs > ../gateway.log 2>&1 &))
+          for url in http://localhost:8080/actuator/health http://localhost:8000/robots.txt; do
+            timeout 180 sh -c "until curl -fs $url >/dev/null; do sleep 3; done"
+          done
+      - name: ZAP baseline
+        uses: zaproxy/action-baseline@v0.14.0
+        with:
+          target: http://localhost:8000/
+          rules_file_name: infra/zap/rules.tsv
+          cmd_options: "-a -j"
+          allow_issue_writing: false
+          fail_action: false
+          artifact_name: zap-report

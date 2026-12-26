@@ -1,6 +1,6 @@
 # Restaurant platform
 
-Multi-tenant ordering, kitchen, billing and stock for restaurants in India. Phase 9 of 10: analytics and AI (a filtered dashboard, reports with CSV, nightly dish forecasts, explainable suggestions and an assistant that answers from the restaurant's own figures), on top of delivery apps and rider services, the customer experience, subscriptions and payments, stock, purchasing, delivery, the kitchen display, waiter floor, billing, live updates, menu, tables, QR codes and orders.
+Multi-tenant ordering, kitchen, billing, stock, payments, delivery and analytics for restaurants in India. All ten phases are built: the last added what running it for real needs (deployment to AWS with Terraform, a pipeline from staging to approved production, monitoring and alarms, load and security testing, and the runbooks). What still needs people, accounts and approvals before restaurants use it is in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
 | Folder | What it holds |
 |---|---|
@@ -10,7 +10,10 @@ Multi-tenant ordering, kitchen, billing and stock for restaurants in India. Phas
 | `mobile/` | Flutter customer and staff apps |
 | `tokens/` | Colours, sizes and spacing shared by web and mobile |
 | `db/tests/` | Business rules tested against PostgreSQL |
-| `docs/` | [Architecture](docs/architecture.md), [decisions](docs/decisions.md), [events](docs/events.md), [sign-in](docs/sign-in.md) |
+| `tools/forecast/` | The nightly forecasting job (Python) |
+| `infra/` | Terraform for AWS, PostgreSQL role setup, Kafka topics, nginx, Prometheus and Grafana, ZAP rules |
+| `perf/` | Load tests (Gatling) and the data they need |
+| `docs/` | [Architecture](docs/architecture.md), [decisions](docs/decisions.md), [events](docs/events.md), [sign-in](docs/sign-in.md), [deployment](docs/deployment.md), [operations and runbooks](docs/operations.md), [security](docs/security.md), [performance](docs/performance.md) |
 | `docs/generated/` | [Database diagram](docs/generated/er-diagram.md), [feature matrix](docs/generated/feature-matrix.md), [permissions](docs/generated/permissions.md), [order status](docs/generated/order-status.md) |
 
 Start with [DEVELOPMENT.md](DEVELOPMENT.md). Progress is in [PROJECT_STATUS.md](PROJECT_STATUS.md).

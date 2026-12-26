@@ -5,7 +5,12 @@ logging:
   level:
     root: INFO
 spring:
+  flyway:
+    enabled: false   # migrations run once per release as their own task (com.platform.Migrate), so API tasks never hold the owner's password
   mail:
     properties:
       mail.smtp.auth: true
       mail.smtp.starttls.required: true
+management:
+  server:
+    port: 8081

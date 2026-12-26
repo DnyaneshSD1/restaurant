@@ -1,0 +1,13 @@
+# Added to staging and prod on AWS: Kafka is Amazon MSK Serverless, which signs in with the task's IAM role.
+spring:
+  kafka:
+    properties:
+      security.protocol: SASL_SSL
+      sasl.mechanism: AWS_MSK_IAM
+      sasl.jaas.config: software.amazon.msk.auth.iam.IAMLoginModule required;
+      sasl.client.callback.handler.class: software.amazon.msk.auth.iam.IAMClientCallbackHandler
+platform:
+  kafka:
+    # MSK Serverless does not create topics on demand, so the API declares its own at start-up.
+    create-topics: true
+    partitions: 6

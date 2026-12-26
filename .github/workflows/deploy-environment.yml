@@ -1,0 +1,78 @@
+name: Deploy one environment
+# Called by deploy.yml. Order matters: database setup and migrations run with the new image before any new API task
+# starts, and migrations always work with the release before them, so old tasks keep serving during the switch.
+on:
+  workflow_call:
+    inputs:
+      environment: { required: true, type: string }
+      tag: { required: true, type: string }
+permissions: { contents: read, id-token: write }
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: { name: "${{ inputs.environment }}", url: "${{ steps.done.outputs.url }}" }
+    concurrency: { group: "deploy-${{ inputs.environment }}", cancel-in-progress: false }
+    defaults: { run: { working-directory: infra/terraform/envs/platform } }
+    env:
+      TF_IN_AUTOMATION: "1"
+      TF_INPUT: "0"
+      VARS: "${{ inputs.environment }}.tfvars"
+      TAG: "${{ inputs.tag }}"
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ inputs.tag }}" }
+      - name: Settings are filled in
+        run: |
+          if grep -qE 'example\.in|Z0000000000000000000' "$VARS"; then
+            echo "::error::$VARS still has the example domain or zone. Put in your own; docs/deployment.md, step 3."; exit 1
+          fi
+      - uses: aws-actions/configure-aws-credentials@v4
+        with: { role-to-assume: "${{ vars.AWS_DEPLOY_ROLE_ARN }}", aws-region: "${{ vars.AWS_REGION || 'ap-south-1' }}", role-duration-seconds: 7200 }
+      - uses: hashicorp/setup-terraform@v3
+        with: { terraform_version: 1.12.2, terraform_wrapper: false }
+      - name: Terraform state
+        run: |
+          cat > backend.hcl <<EOF
+          bucket       = "${{ vars.TF_STATE_BUCKET }}"
+          key          = "restaurant-platform/${{ inputs.environment }}.tfstate"
+          region       = "${{ vars.AWS_REGION || 'ap-south-1' }}"
+          encrypt      = true
+          use_lockfile = true
+          EOF
+          terraform init -backend-config=backend.hcl
+      - name: Prepare the network, data stores and one-off tasks for this release
+        run: |
+          terraform apply -auto-approve -var-file="$VARS" -var image_tag="$TAG" \
+            -target=module.network -target=module.data -target=module.app.aws_secretsmanager_secret_version.platform \
+            -target=module.app.aws_iam_role_policy.execution_secrets -target=module.app.aws_iam_role_policy_attachment.execution \
+            -target=module.app.aws_ecs_cluster.this -target=module.app.aws_ecs_task_definition.db_setup -target=module.app.aws_ecs_task_definition.migrate
+      - name: Database roles, then migrations
+        run: |
+          set -eu
+          cluster="platform-${{ inputs.environment }}"
+          subnets=$(terraform output -json private_subnet_ids | jq -r 'join(",")')
+          group=$(terraform output -raw app_security_group_id)
+          run() { # task family
+            arn=$(aws ecs run-task --cluster "$cluster" --task-definition "$cluster-$1" --launch-type FARGATE --started-by "deploy-$TAG" \
+              --network-configuration "awsvpcConfiguration={subnets=[$subnets],securityGroups=[$group],assignPublicIp=DISABLED}" --query 'tasks[0].taskArn' --output text)
+            echo "$1: $arn"
+            aws ecs wait tasks-stopped --cluster "$cluster" --tasks "$arn"
+            code=$(aws ecs describe-tasks --cluster "$cluster" --tasks "$arn" --query 'tasks[0].containers[0].exitCode' --output text)
+            if [ "$code" != "0" ]; then echo "::error::$1 failed with exit code $code; its log is in /platform/${{ inputs.environment }}/jobs"; exit 1; fi
+          }
+          run db-setup
+          run migrate
+      - name: Everything else, including the new API and website
+        run: terraform apply -auto-approve -var-file="$VARS" -var image_tag="$TAG"
+      - name: Wait until the new tasks are serving
+        run: aws ecs wait services-stable --cluster "platform-${{ inputs.environment }}" --services api web
+      - id: done
+        name: Smoke test
+        run: |
+          set -eu
+          url=$(terraform output -raw url)
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          curl -fsS --retry 5 --retry-all-errors --max-time 10 "$url/robots.txt" >/dev/null
+          curl -fsS --retry 5 --retry-all-errors --max-time 10 "$url/api/v1/plans" | jq -e '.success == true' >/dev/null
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$url/actuator/prometheus")" = "404"
+          echo "Release $TAG is live at $url" >> "$GITHUB_STEP_SUMMARY"

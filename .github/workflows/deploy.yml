@@ -1,0 +1,54 @@
+name: Deploy
+# After CI passes on master: build the images once, deploy them to staging, then to production once someone approves
+# on GitHub (the "prod" environment's required reviewers). To roll back, run this by hand with an earlier commit:
+# its images are still in the registry and run unchanged. docs/deployment.md has the one-time setup.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Commit to deploy (default, the newest on master). Use an earlier one to roll back.
+        required: false
+permissions: { contents: read, id-token: write }
+concurrency: { group: deploy, cancel-in-progress: false }
+jobs:
+  images:
+    # Only a CI run that passed on a push to master, or a person asking.
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    outputs: { tag: "${{ steps.tag.outputs.tag }}" }
+    steps:
+      - id: tag
+        run: echo "tag=${{ inputs.commit || github.event.workflow_run.head_sha || github.sha }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with: { ref: "${{ steps.tag.outputs.tag }}" }
+      - uses: aws-actions/configure-aws-credentials@v4
+        with: { role-to-assume: "${{ vars.AWS_PUSH_ROLE_ARN }}", aws-region: "${{ vars.AWS_REGION || 'ap-south-1' }}" }
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - name: Build and push each image, unless this commit's is already there
+        env: { REGISTRY: "${{ steps.ecr.outputs.registry }}", TAG: "${{ steps.tag.outputs.tag }}" }
+        run: |
+          set -eu
+          build() { # name, build context, Dockerfile
+            if aws ecr describe-images --repository-name "restaurant-platform/$1" --image-ids imageTag="$TAG" >/dev/null 2>&1; then
+              echo "restaurant-platform/$1:$TAG is already in the registry"; return
+            fi
+            docker build --pull -t "$REGISTRY/restaurant-platform/$1:$TAG" -f "$3" "$2"
+            docker push "$REGISTRY/restaurant-platform/$1:$TAG"
+          }
+          build api backend backend/Dockerfile
+          build web . web/Dockerfile
+          build forecast tools/forecast tools/forecast/Dockerfile
+          build db-setup . infra/db-setup/Dockerfile
+  staging:
+    needs: images
+    uses: ./.github/workflows/deploy-environment.yml
+    with: { environment: staging, tag: "${{ needs.images.outputs.tag }}" }
+  prod:
+    needs: [images, staging]
+    uses: ./.github/workflows/deploy-environment.yml
+    with: { environment: prod, tag: "${{ needs.images.outputs.tag }}" }

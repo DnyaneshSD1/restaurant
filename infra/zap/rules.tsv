@@ -1,0 +1,2 @@
+# ZAP rule overrides: <id>\t<IGNORE|WARN|FAIL>\t<why>
+10049	IGNORE	Cache hints on server-rendered pages are intentional; API responses send no-store.

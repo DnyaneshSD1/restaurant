@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.Clock;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -40,12 +41,21 @@ class SecurityConfig {
                 || "POST".equals(request.getMethod()) && (path.equals(API + "/webhooks/platform/razorpay") || path.matches(API + "/webhooks/(razorpay|borzo|delivery)/[\\w-]{22,64}")));
     }
 
+    /**
+     * Metrics are open only on the management port, which deployed environments keep off the load balancer; on the
+     * API's own port they need a signed-in caller like everything else, so nothing about the platform leaks publicly.
+     */
+    static boolean isMetricsScrape(HttpServletRequest request, Integer managementPort) {
+        return managementPort != null && managementPort > 0 && request.getLocalPort() == managementPort && "/actuator/prometheus".equals(request.getRequestURI());
+    }
+
     @Bean
-    SecurityFilterChain api(HttpSecurity http, ObjectMapper json, AccessTokens tokens, RevokedSessions revoked, SecurityProperties properties)
-            throws Exception {
+    SecurityFilterChain api(HttpSecurity http, ObjectMapper json, AccessTokens tokens, RevokedSessions revoked, SecurityProperties properties,
+                            @Value("${management.server.port:#{null}}") Integer managementPort) throws Exception {
         return http
                 .authorizeHttpRequests(a -> a
                         .requestMatchers("/actuator/health/**").permitAll()
+                        .requestMatchers(r -> isMetricsScrape(r, managementPort)).permitAll()
                         .requestMatchers(SecurityConfig::isPublic).permitAll()
                         .requestMatchers(API + "/auth/experience").authenticated()
                         .requestMatchers(API + "/me/mfa", API + "/me/mfa/confirm").hasAnyAuthority("ACCESS_USER", "ACCESS_MFA_SETUP")

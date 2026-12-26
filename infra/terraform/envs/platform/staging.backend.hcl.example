@@ -1,0 +1,6 @@
+# Copy to staging.backend.hcl. Holds no secrets.
+bucket       = "your-terraform-state-bucket"
+key          = "restaurant-platform/staging.tfstate"
+region       = "ap-south-1"
+encrypt      = true
+use_lockfile = true

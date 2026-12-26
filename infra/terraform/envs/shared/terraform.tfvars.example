@@ -1,0 +1,3 @@
+github_repository = "your-github-user/restaurant-platform"
+# permissions_boundary_arn = "arn:aws:iam::123456789012:policy/core-ServiceRolePermissionsBoundary"
+# iam_path                 = "/service-roles/"

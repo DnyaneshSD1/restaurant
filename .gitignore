@@ -17,3 +17,13 @@ mobile/android/key.properties
 *.jks
 *.keystore
 mobile/ios/Flutter/Local.xcconfig
+# Terraform: providers, state and per-person backend settings stay out of the repository
+.terraform/
+*.tfstate
+*.tfstate.*
+.terraform.lock.hcl.bak
+backend.hcl
+*.backend.hcl
+crash.log
+# Load tests
+perf/target/

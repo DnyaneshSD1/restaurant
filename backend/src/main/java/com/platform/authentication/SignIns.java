@@ -31,9 +31,13 @@ public class SignIns {
     private final RateLimiter limits;
     private final StringRedisTemplate redis;
     private final SecurityProperties properties;
+    /** Password attempts allowed from one address per window. A whole restaurant may share one address. */
+    private final int perAddress;
 
     SignIns(Users users, Passwords passwords, OneTimeCodes codes, TwoStep twoStep, Sessions sessions, StaffExperiences staff,
-            RateLimiter limits, StringRedisTemplate redis, SecurityProperties properties) {
+            RateLimiter limits, StringRedisTemplate redis, SecurityProperties properties,
+            @org.springframework.beans.factory.annotation.Value("${platform.security.sign-ins-per-address:60}") int perAddress) {
+        this.perAddress = perAddress;
         this.users = users;
         this.passwords = passwords;
         this.codes = codes;
@@ -60,7 +64,7 @@ public class SignIns {
     }
 
     private SignInResult withPassword(String name, UserAccount user, String password, Proof proof, Client client, String refusal) {
-        limits.check("password-ip", client.ip(), 60, WINDOW);
+        limits.check("password-ip", client.ip(), perAddress, WINDOW);
         limits.check("password", name, 10, WINDOW);
         boolean right = passwords.matches(user == null ? null : user.id(), password);
         // Someone without a job gets the same answer as a wrong password.

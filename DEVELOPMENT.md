@@ -54,7 +54,7 @@ For a store build:
 
 | To change | Do this |
 |---|---|
-| The database | Add a new `V19__...sql`; never edit one that has been released. Add a rule to `db/tests`. Run `python3 tools/generate_docs.py` |
+| The database | Add a new `V20__...sql`; never edit one that has been released. Add a rule to `db/tests`. Run `python3 tools/generate_docs.py` |
 | A plan, feature or permission | Same: these are rows, so they need a migration |
 | The API | Edit `api/openapi.yaml` first, then `cd web && npm run api:types`. `ContractTest` fails if code and contract differ |
 | A restaurant endpoint | Reach data through `TenantTransactions`. Add `@PreAuthorize` for the permission and `@RequiresFeature` for the plan feature |
@@ -117,6 +117,18 @@ PGHOST=localhost python3 tools/forecast/forecast.py
 The API's summary job fills `item_daily` and `sales_hourly` from orders every minute (`platform.analytics.rollup-ms`). Suggestions are remade at 02:40 India time (`platform.analytics.recommend-cron`) and by **Check again now** on the Insights page.
 
 The assistant answers its set questions without any AI provider. Typed questions need one bean implementing `com.platform.ai.AssistantModel`; read its rules before writing one.
+
+## Monitoring locally
+
+`docker compose --profile app --profile monitoring up` adds Prometheus (http://localhost:9091) and Grafana (http://localhost:3001, dashboard "Restaurant platform") with the same alert rules as production. The API serves its metrics on port 8081 in Compose; on the API's own port `/actuator/prometheus` needs signing in. docs/operations.md explains each figure and alarm.
+
+## Load tests
+
+`perf/` holds Gatling load tests. They need a seeded local stack and take about ten minutes; docs/performance.md has the steps and the latest results.
+
+## Deploying
+
+docs/deployment.md: one-time AWS and GitHub setup, how releases go out, and rolling back.
 
 ## Environments
 

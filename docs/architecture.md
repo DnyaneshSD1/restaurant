@@ -237,6 +237,14 @@ A server-rendered page reads only public API data, without the visitor's cookies
 - **The assistant** reads only through `Toolbox`, whose methods run inside the asking restaurant's transaction and return totals. Set questions are worked out from those reads by the platform. A model, when one is installed (`AssistantModel`), gets the same reads as tools, is called outside any database transaction, counts against the plan's monthly allowance, and never sees customer names, phone numbers, addresses or payment details. Every question and answer is kept in `ai_message`, which the restaurant cannot change.
 - **Super Admin analytics** add up the summary tables across restaurants and show no restaurant by name.
 
+## Running in production
+
+- **Shape on AWS** (Mumbai): an Application Load Balancer behind AWS WAF sends `/api/*` to the API and everything else to the website's server, both on ECS Fargate in private subnets. PostgreSQL (RDS), Redis (ElastiCache) and Kafka (MSK Serverless) sit in subnets with no route out. Terraform in `infra/terraform`; docs/deployment.md has the details.
+- **Releases**: images are built once per commit. Each deploy runs database setup and then migrations (`com.platform.Migrate`) as one-off tasks with the new image, before the new API tasks start; API tasks have Flyway off and never hold the owner's password. Migrations only add, so the release before keeps working during the switch and a rollback is just deploying the earlier commit.
+- **Health**: liveness is the process; readiness needs the database and Redis, not Kafka (the outbox holds events). Health and metrics are served on a separate management port (8081) that only health checks and the metrics collector reach.
+- **Metrics**: Micrometer, read as Prometheus locally and sent to CloudWatch on AWS by a collector beside each API task. Besides requests, memory and the database pool, the API reports business events as they are published and, from `platform_health()` (counts and ages only, across restaurants), the outbox backlog, stuck webhooks, failed notifications and the summary and forecast jobs' health. The same alarm rules exist for both; docs/operations.md is the runbook.
+- **Kafka on MSK Serverless** signs in with the task's IAM role (`aws` Spring profile) and does not create topics on demand, so the API declares its topics at start-up there.
+
 ## Payments
 
 - **Each restaurant's own Razorpay account** (decision 2), connected through Razorpay's partner sign-in. The platform never holds a restaurant's money or its Razorpay password. It keeps the tokens Razorpay issues, sealed with the data key; Super Admin's database role cannot read them. Tokens are refreshed every night, well inside their 90 days.

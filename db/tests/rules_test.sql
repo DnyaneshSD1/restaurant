@@ -376,4 +376,13 @@ INSERT INTO forecast (tenant_id, branch_id, menu_item_id, for_day, made_on, expe
 SELECT t.refused('a forecast outside its own range', format('INSERT INTO forecast (tenant_id, branch_id, menu_item_id, for_day, made_on, expected, low, high, model, model_error, baseline_error) VALUES (%L,%L,%L,current_date+2,current_date,9,1,5,''x'',1,2)', :B, :B, :B));
 RESET ROLE;
 SELECT t.ok('a forecast is shown only when it beat last week', (SELECT is_shown FROM forecast WHERE tenant_id = :B));
+-- ---- Phase 10: monitoring figures ---------------------------------------------------------------------
+SET LOCAL ROLE app_user;
+SELECT set_config('app.tenant_id', '', true);
+SELECT t.ok('monitoring reads backlogs across restaurants without a tenant set', (SELECT outbox_waiting >= 0 AND rollup_lag_seconds >= -1 FROM platform_health()));
+SELECT t.ok('without a tenant, the outbox itself shows nothing', (SELECT count(*) = 0 FROM outbox_event));
+RESET ROLE;
+SET LOCAL ROLE app_relay;
+SELECT t.refused('the relay cannot call the monitoring function', 'SELECT * FROM platform_health()');
+RESET ROLE;
 ROLLBACK;

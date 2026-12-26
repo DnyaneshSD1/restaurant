@@ -56,17 +56,36 @@ server:
   # Trust X-Forwarded-* only from our own proxy on a private network, which overwrites what callers send.
   forward-headers-strategy: native
 management:
+  # Deployed profiles move these to their own port (8081), which only the load balancer's health checks and the
+  # metrics collector beside each task can reach. Locally they share the API's port, and nginx never forwards /actuator.
   endpoints:
     web:
       exposure:
-        include: health
+        include: health,prometheus
   endpoint:
     health:
       probes:
         enabled: true
+      group:
+        # Ready to take traffic when the database and Redis answer. Kafka is left out: the outbox holds events until it is back.
+        readiness:
+          include: readinessState,db,redis
   health:
     mail:
       enabled: false       # a mail outage must not take the API out of service
+  metrics:
+    tags:
+      application: platform-api
+      environment: ${PLATFORM_ENVIRONMENT:local}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+      slo:
+        http.server.requests: 100ms,250ms,500ms,1s,2s
+  prometheus:
+    metrics:
+      export:
+        enabled: true
 platform:
   public-origin: ${PUBLIC_ORIGIN:http://localhost:8000}
   mail-from: ${MAIL_FROM:no-reply@localhost}

@@ -28,7 +28,37 @@ jobs:
         run: python3 -m pytest -q tools/forecast
         env: { FORECAST_DB_TEST: "1" }
       - run: npx -y @redocly/cli@2 lint api/openapi.yaml
-      - run: cp .env.example .env && docker compose --profile app config -q
+      - run: cp .env.example .env && docker compose --profile app --profile monitoring config -q
+      - name: Alert rules and the Grafana dashboard
+        run: |
+          docker run --rm -v "$PWD/infra/monitoring:/m:ro" --entrypoint promtool prom/prometheus:v3.4.1 check rules /m/alerts.yml
+          python3 -c "import json; json.load(open('infra/monitoring/grafana/dashboards/platform.json'))"
+  infrastructure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with: { terraform_version: 1.12.2 }
+      # Formatting is reported, not enforced, until the files have been through terraform fmt once (docs/deployment.md).
+      - name: Formatting
+        run: terraform fmt -check -recursive -diff infra/terraform
+        continue-on-error: true
+      - name: Validate each stack
+        run: |
+          for stack in infra/terraform/envs/shared infra/terraform/envs/platform; do
+            terraform -chdir="$stack" init -backend=false -input=false
+            terraform -chdir="$stack" validate
+          done
+  container-images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every image builds
+        run: |
+          docker build -q -t api -f backend/Dockerfile backend
+          docker build -q -t web -f web/Dockerfile .
+          docker build -q -t forecast -f tools/forecast/Dockerfile tools/forecast
+          docker build -q -t db-setup -f infra/db-setup/Dockerfile .
   backend:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: backend } }

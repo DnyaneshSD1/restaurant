@@ -16,6 +16,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.kafka.core.KafkaTemplate;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -38,8 +39,10 @@ public class OutboxRelay {
     private final JdbcClient jdbc;
     private final TransactionTemplate transaction;
     private final KafkaTemplate<String, String> kafka;
+    private final MeterRegistry meters;
 
-    OutboxRelay(@Value("${spring.datasource.url}") String url, @Value("${platform.relay-password}") String password, KafkaTemplate<String, String> kafka) {
+    OutboxRelay(@Value("${spring.datasource.url}") String url, @Value("${platform.relay-password}") String password, KafkaTemplate<String, String> kafka,
+                MeterRegistry meters) {
         source.setPoolName("outbox-relay");
         source.setJdbcUrl(url);
         source.setUsername("app_relay");
@@ -49,6 +52,7 @@ public class OutboxRelay {
         this.jdbc = JdbcClient.create(source);
         this.transaction = new TransactionTemplate(new JdbcTransactionManager(source));
         this.kafka = kafka;
+        this.meters = meters;
     }
 
     @Scheduled(fixedDelayString = "${platform.relay.delay-ms:200}")
@@ -79,6 +83,8 @@ public class OutboxRelay {
                 if (!events.isEmpty()) {
                     send(events);
                     jdbc.sql("UPDATE outbox_event SET published_at = now() WHERE id IN (:ids)").param("ids", events.stream().map(Event::id).toList()).update();
+                    // Business activity for dashboards and alarms: orders placed, payments captured and so on, by event type.
+                    events.forEach(e -> meters.counter("platform.events.published", "topic", e.topic(), "type", e.type()).increment());
                 }
                 return events.size();
             });

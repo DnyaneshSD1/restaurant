@@ -1,0 +1,64 @@
+# Each alert says what is wrong for people and what to look at first; docs/operations.md has the runbook for each.
+groups:
+  - name: platform
+    rules:
+      - alert: ApiDown
+        expr: up{job="platform-api"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations: { summary: "The API is not answering", runbook: "docs/operations.md#api-down" }
+      - alert: ApiErrors
+        expr: sum(rate(http_server_requests_seconds_count{status=~"5.."}[5m])) / clamp_min(sum(rate(http_server_requests_seconds_count[5m])), 1e-9) > 0.02
+        for: 5m
+        labels: { severity: critical }
+        annotations: { summary: "More than 2% of API requests are failing", runbook: "docs/operations.md#api-errors" }
+      - alert: DashboardSlow
+        expr: histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{uri="/api/v1/dashboard"}[10m]))) > 0.5
+        for: 10m
+        labels: { severity: warning }
+        annotations: { summary: "The dashboard takes over 500 ms for 1 request in 20", runbook: "docs/operations.md#slow-responses" }
+      - alert: ApiSlow
+        expr: histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{uri!~"/api/v1/live|/actuator.*"}[10m]))) > 1
+        for: 10m
+        labels: { severity: warning }
+        annotations: { summary: "API requests take over a second for 1 in 20", runbook: "docs/operations.md#slow-responses" }
+      - alert: DatabasePoolExhausted
+        expr: max(hikaricp_connections_pending) > 0
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: "Requests are waiting for a database connection", runbook: "docs/operations.md#slow-responses" }
+      - alert: OutboxBacklog
+        expr: max(platform_outbox_oldest_seconds) > 300
+        for: 5m
+        labels: { severity: critical }
+        annotations: { summary: "Events have waited over 5 minutes to reach Kafka; live screens and notifications are behind", runbook: "docs/operations.md#outbox-backlog" }
+      - alert: WebhooksStuck
+        expr: max(platform_webhooks_stuck) > 0
+        for: 10m
+        labels: { severity: warning }
+        annotations: { summary: "Payment or delivery webhooks are not being processed", runbook: "docs/operations.md#webhooks-stuck" }
+      - alert: SummariesBehind
+        expr: max(platform_rollup_lag_seconds) > 600
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: "Reports are over 10 minutes behind live orders", runbook: "docs/operations.md#summaries-behind" }
+      - alert: ForecastFailed
+        expr: max(platform_forecast_last_failed) == 1
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: "The last nightly forecast run failed", runbook: "docs/operations.md#forecast-job" }
+      - alert: ForecastStale
+        expr: max(platform_forecast_ok_hours) > 30
+        for: 30m
+        labels: { severity: warning }
+        annotations: { summary: "No good forecast run for over 30 hours", runbook: "docs/operations.md#forecast-job" }
+      - alert: NotificationsFailing
+        expr: max(platform_notifications_failed_hour) > 20
+        for: 10m
+        labels: { severity: warning }
+        annotations: { summary: "Over 20 emails or texts failed in the last hour", runbook: "docs/operations.md#notifications-failing" }
+      - alert: MemoryHigh
+        expr: max(sum by (instance) (jvm_memory_used_bytes{area="heap"}) / sum by (instance) (jvm_memory_max_bytes{area="heap"})) > 0.9
+        for: 10m
+        labels: { severity: warning }
+        annotations: { summary: "An API task is using over 90% of its memory", runbook: "docs/operations.md#memory-high" }

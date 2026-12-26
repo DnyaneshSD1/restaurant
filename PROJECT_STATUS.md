@@ -1,6 +1,6 @@
 # Project status
 
-Updated 25 December 2026. A feature is complete only when its backend, frontend, validation, authorization and tests exist.
+Updated 26 December 2026. A feature is complete only when its backend, frontend, validation, authorization and tests exist.
 
 | Phase | State |
 |---|---|
@@ -12,8 +12,33 @@ Updated 25 December 2026. A feature is complete only when its backend, frontend,
 | 6. Subscriptions and payments | Complete |
 | 7. Customer experience | Complete, except the store listings, which need your developer accounts |
 | 8. Third-party integrations | Complete, with no Zomato or Swiggy adapter until they approve the platform |
-| 9. Analytics and AI | Built and tested. Closes when CI passes. Typed questions wait for an AI provider |
-| 10. Hardening and launch | Next |
+| 9. Analytics and AI | Complete. Typed questions wait for an AI provider |
+| 10. Production readiness | Built and tested here. Closes when CI passes and the first staging deploy succeeds on your AWS account |
+
+Phase 10's list in the brief: performance testing, security testing, end-to-end testing, deployment, monitoring and documentation. Section 21 adds health checks, readiness and liveness probes, centralised logging, backup and recovery, and a migration strategy.
+
+## Phase 10
+
+| Item | What exists | Checked by |
+|---|---|---|
+| Deployment | Terraform for AWS (Mumbai): VPC over two or three zones, ALB with WAF and TLS 1.2+, ECS Fargate for the API, website and jobs, RDS PostgreSQL, ElastiCache Redis, MSK Serverless, S3 and CloudFront for media, Secrets Manager, EventBridge Scheduler for forecasts. Staging and production from one stack with two settings files; permissions boundary and role path supported for locked-down accounts | `terraform validate` in CI; a wiring check here. Not yet applied to an AWS account |
+| Pipeline | After CI on master: images built once per commit, then staging, then production after approval on GitHub. Database setup and migrations run as one-off tasks before new code starts; ECS rolls back failing releases; smoke test after each deploy; rollback by redeploying an earlier commit. GitHub OIDC, no stored AWS keys | Workflows written; first run needs your AWS account |
+| Migrations | `com.platform.Migrate` runs Flyway as its own task; API tasks never hold the owner's password; migrations must stay compatible with the release before | `ProductionReadinessTest`; run here against a fresh and an up-to-date database |
+| Health and probes | Liveness (process) and readiness (database and Redis), on a private management port; the load balancer returns 404 for `/actuator` | `ProductionReadinessTest`, deploy smoke test |
+| Monitoring | Prometheus metrics: requests with latency buckets, business events, outbox backlog, stuck webhooks, failed notifications, summary and forecast job health, memory and database pool. Prometheus, Grafana dashboard and 12 alert rules locally; CloudWatch dashboard and matching alarms on AWS, by email | `ProductionReadinessTest`; `promtool` in CI |
+| Logging | JSON logs (ECS format) with correlation IDs to CloudWatch Logs, retention 14 or 90 days; WAF blocks and load balancer access logs kept; an alarm on bursts of errors | Format checked here |
+| Backup and recovery | RDS point-in-time recovery (35 days in production), daily snapshots kept 90 days and copied to Hyderabad, S3 versioning, a runbook for restoring to a moment and for losing the region | Written; the first restore drill is on the launch checklist |
+| Performance testing | Gatling lunch-rush scenario with a seed of 20 restaurants and 333,760 past orders; page-speed journey in CI | Dashboard p95 182 ms at expected load and 325 ms at four times, no errors; pages usable in 0.3–0.7 s. docs/performance.md |
+| Security testing | Backend security tests (forged and unsigned tokens, headers, CORS, error contents, metrics privacy); database rules; CodeQL, Trivy (dependencies and infrastructure) and an OWASP ZAP baseline in a Security workflow; ECR image scans | `ProductionReadinessTest` and the rules here; the scans run on GitHub |
+| End-to-end testing | 14 journeys at desktop and phone size plus the page-speed check, all passing here; every container image built in CI | CI |
+| Documentation | Deployment, operations and runbooks for every alarm, security, performance, and this file | |
+
+Decisions in this phase:
+
+- **Terraform on AWS**, as you chose, with **Prometheus locally and CloudWatch on AWS** (one set of alarm rules for both) and **staging deployed automatically, production after approval**.
+- **Kafka is MSK Serverless** with IAM sign-in, so there are no brokers to size or patch. The API declares its topics there, because MSK Serverless does not create them.
+- **The database setup task runs on every deploy** and is safe to repeat; it also applies changed role passwords from Secrets Manager.
+- **Security scans report rather than block** until their first findings are sorted; the tests that block merges are listed in docs/security.md.
 
 Phase 9 had no exit test of its own in the brief. Its requirements were taken from section A (the dashboard) and section 12 (AI): sales and order figures with date and branch filters that respect the plan, business analytics, forecasting, recommendations based on the restaurant's own data with explanations and confidence, the six example questions answered, no data from another restaurant, and no sensitive customer or payment data sent to an AI provider. They are covered in `analytics/AnalyticsTest`, `ai/InsightsTest`, `superadmin/SuperAdminTest`, the Python job's tests (one against PostgreSQL) and the browser journey `insights.spec.ts`.
 
@@ -195,18 +220,19 @@ Decisions in this phase:
 
 | Where | Count | What |
 |---|---|---|
-| Database | 164 | Isolation, order rules, money, stock ledger and cost, purchasing, transfers, delivery, bills, invoices, payments and links, refunds, the register, subscription invoices, Razorpay tokens, message queue, saved addresses, order history, reviews, reserved slugs, delivery-app orders and connections, Borzo accounts and bookings, summaries, forecasts and the forecast job's role, suggestions, assistant records |
-| Backend | 237 | Over HTTP with real PostgreSQL and Redis; the live path with an in-process Kafka and a real WebSocket; Razorpay and Borzo through stand-in servers; delivery apps through a test-only adapter; the assistant's model path through a stand-in |
+| Database | 167 | Isolation, order rules, money, stock ledger and cost, purchasing, transfers, delivery, bills, invoices, payments and links, refunds, the register, subscription invoices, Razorpay tokens, message queue, saved addresses, order history, reviews, reserved slugs, delivery-app orders and connections, Borzo accounts and bookings, summaries, forecasts and the forecast job's role, suggestions, assistant records, monitoring figures |
+| Backend | 245 | Over HTTP with real PostgreSQL and Redis; the live path with an in-process Kafka and a real WebSocket; Razorpay and Borzo through stand-in servers; delivery apps through a test-only adapter; the assistant's model path through a stand-in; production readiness (tokens, headers, metrics, migrations) |
 | Web | 171 | Screens, charts, the live connection, the client, server reads and app-link files |
-| Browser, end to end | 14 journeys at 2 sizes | Real website, API, Kafka and WebSocket, with accessibility checks; the QR journey is timed |
+| Browser, end to end | 14 journeys at 2 sizes, and page speed | Real website, API, Kafka and WebSocket, with accessibility checks; the QR journey and core pages are timed |
+| Load test | 13 targets | Gatling against a seeded local stack, on demand (docs/performance.md) |
 | Forecast job | 10 | The model, the backtest and the job against PostgreSQL |
 | Mobile | 84 | Client, session, sign-in, work, today, kitchen, deliveries, stock, bills, live and customer screens, with large text in both themes |
 
 ## Needed from outside
 
 1. **An SMS provider**, before any guest can order: the menu opens only after a code. `SmsGateway` has only a local version. It needs a registered sender and approved templates.
-2. **An email provider** (SMTP settings) and a sending domain.
-3. **An S3 bucket** and, ideally, a CDN address for pictures.
+2. **An email provider** (SMTP settings, for example Amazon SES) and a verified sending domain.
+3. **An AWS account** (or one each for staging and production) with a Route 53 zone for the domain, a Terraform state bucket, and the GitHub settings in docs/deployment.md. The S3 bucket and CDN for pictures come with it.
 4. **A Firebase project** for phone notifications. The apps register devices (`PUT /me/devices`), but nothing is pushed until the project's keys are set; notices appear in the app and on the web meanwhile.
 5. A chartered accountant's opinion on discovery and GST, the invoice layout, GST on delivery fees, the SAC code and wording of subscription invoices (997331 for now), and the treatment of delivery-app orders (no GST charged by the restaurant, section 9(5)).
 6. **The platform's own Razorpay account**, for subscription payments: its key, secret and a webhook to `/api/v1/webhooks/platform/razorpay`. Until then invoices are paid by bank transfer.
@@ -229,7 +255,10 @@ Decisions in this phase:
 - A phone order's delivery address (a name and a phone number typed by staff) stays on the order. It is shown only to the restaurant and the rider, but it is not yet removed after a set time; a retention period needs deciding.
 - A combo uses its own recipe; it does not add up the recipes of the dishes in it.
 - Changed permissions reach a signed-in employee within 10 minutes; live connections are checked again at the same time. Switching someone off works at once.
-- Docker images and the full compose setup have not been started by me; the configuration is validated.
+- Docker images and the full compose setup have not been started by me (no Docker here); the configuration is validated and CI now builds every image.
+- The Terraform has not been applied to an AWS account. It was written without Terraform's own tools here: syntax and wiring were checked, and CI runs `terraform validate`. Expect the first staging apply to need small fixes, and run `terraform fmt` once (docs/deployment.md, step 9).
+- The Security workflow (CodeQL, Trivy, ZAP) and the deploy workflows have not run yet; they need GitHub and, for deploys, your AWS account.
+- Load and page-speed numbers come from one 2-vCPU machine running everything; repeat the load test against staging before launch.
 - No content security policy on the website yet. When one is added it must allow Razorpay Checkout (`checkout.razorpay.com`).
 - Razorpay has been reached only through the stand-in, which follows its documented API. The first run against Razorpay's test mode should be watched.
 - Customer online payment has run only against the Razorpay stand-in. The first payment in Razorpay's test mode should be watched, including the return to the order page.
@@ -240,9 +269,23 @@ Decisions in this phase:
 - A Borzo rider cannot collect cash here, and Borzo's charges are recorded per booking but not yet matched against Borzo's invoices.
 - Delivery-app orders are priced from the restaurant's own menu; the app's own price and commission are not recorded, so reports show menu prices for them.
 - Proration counts whole days left and ignores the hours, in the restaurant's favour.
-- Password, lockout and privacy rules need a security review before a pilot.
+- Password, lockout and privacy rules need a security review before a pilot; docs/security.md lists what needs a person.
 - Forecasts need about six weeks of a dish's sales, and suggestions at least two weeks; a new restaurant sees none at first, and the screens say so.
 - The forecast job runs once a night in its own container; if it fails, the last forecasts stay and Super Admin analytics shows the failure. It has run only here and in CI.
 - Item revenue in reports is before order-level discounts, which are not split across dishes. Sales come from orders, so a discount given on the bill shows only in the dashboard's "Paid" figure, not in sales or reports.
 - The heatmap of busy hours is read by mouse or as a table; it has no arrow-key reading of its own.
 - Customer patterns count only orders tied to a customer account; walk-ins appear as a total.
+
+## Launch checklist
+
+In order; each needs you or someone with access.
+
+1. Fill in `staging.tfvars` and `prod.tfvars`, create the state bucket and run `envs/shared` (docs/deployment.md, steps 1 to 4).
+2. Push to master and watch the first staging deploy; fill in the integrations secret (email first).
+3. Create the first Super Admin on staging and run the browser journeys against it by hand once.
+4. Repeat the load test against staging (docs/performance.md).
+5. Restore staging from a snapshot and time it (docs/operations.md, Practise once a quarter).
+6. Sort the first CodeQL, Trivy and ZAP findings; book an external penetration test (docs/security.md).
+7. Subscribe the on-call people to the alarm emails, and walk through one runbook on staging.
+8. Get the outside items above that the launch needs: SMS provider, Razorpay accounts, GST details, CA opinion, store listings.
+9. Approve the first production deploy on GitHub.
